@@ -264,7 +264,8 @@ function usageColumn(cb: AppColumnCallbacks): DataTableColumn<App> {
               {balance.toLocaleString('en-KE')} tokens
             </span>
           )}
-          <Link href={`${SUBSCRIPTIONS_UI_URL}/usage`} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-primary hover:underline">
+          {/* Top-ups are bought on the subscriptions billing page (owner, 28 November 2026). */}
+          <Link href={`${SUBSCRIPTIONS_UI_URL}/billing`} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-primary hover:underline">
             Top up
           </Link>
         </div>

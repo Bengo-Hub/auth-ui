@@ -218,6 +218,8 @@ export function fromPrice(product: Product): { amount: number; currency: string;
 }
 
 // Plan codes are case sensitive in subscriptions-api: /plans/code/erp_starter is a 404.
-export const subscribeUrl = (code: string) => `${SUBSCRIPTIONS_UI_URL}/subscribe?plan=${encodeURIComponent(code)}`;
+// Subscribing goes through the subscriptions billing page (owner, 28 November 2026), which opens the
+// plan's checkout. compareUrl stays on the public plans page: visitors browse it without signing in.
+export const subscribeUrl = (code: string) => `${SUBSCRIPTIONS_UI_URL}/billing?plan=${encodeURIComponent(code)}`;
 export const compareUrl = (serviceTag: string, code?: string) =>
   `${SUBSCRIPTIONS_UI_URL}/plans?service=${encodeURIComponent(serviceTag)}${code ? `&plan=${encodeURIComponent(code)}` : ''}`;
