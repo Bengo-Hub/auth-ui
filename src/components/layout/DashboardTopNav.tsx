@@ -8,26 +8,19 @@ import { JoinOrganizationDialog } from '@/components/organizations/JoinOrganizat
 import { useAuth } from '@/hooks/useAuth';
 import { isDeveloperOnly } from '@/lib/developer-access';
 import { useEntitledServiceTags } from '@/hooks/use-dashboard-api';
-import { isNavItemActive, useDashboardNav, type NavGroup } from '@/hooks/useDashboardNav';
 import { useLogout } from '@/hooks/useLogout';
 import { useAuthStore } from '@/store/auth-store';
-import { cn } from '@/lib/utils';
-import { AnimatePresence, motion } from 'framer-motion';
-import { createPortal } from 'react-dom';
 import { useVisibleServices, type ServiceKey, AppSwitcherGrid, AppSwitcherTrigger } from '@bengo-hub/shared-ui-lib/app-switcher';
 import { AccountPanel } from '@bengo-hub/shared-ui-lib/account-panel';
 import {
   Bell,
   Home,
-  LogOut,
   Menu,
   Search,
   Settings,
   User,
-  X,
 } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 
 // Same convention as every other *-ui's header.tsx SERVICE_URLS map: each app
@@ -54,57 +47,17 @@ const SERVICE_URLS: Partial<Record<ServiceKey, string>> = {
   truload: process.env.NEXT_PUBLIC_TRULOAD_UI_URL ?? 'https://truload.codevertexafrica.com',
 };
 
-// A mobile-only shortcut alongside the shared Account group's Overview/Profile items —
-// Settings is also reachable via the AccountPanel's "Preferences" link, but a direct
-// drawer entry matches this section's prior UX.
-const MOBILE_EXTRA_ACCOUNT_ITEMS = [{ title: 'Settings', href: '/dashboard/settings', icon: Settings }];
-
-function MobileDrawerLink({
-  item,
-  pathname,
-  onNavigate,
-}: {
-  item: { title: string; href: string; icon: React.ComponentType<{ className?: string }>; newTab?: boolean };
-  pathname: string | null;
-  onNavigate: () => void;
-}) {
-  const isActive = isNavItemActive(item.href, pathname);
-  return (
-    <Link
-      href={item.href}
-      target={item.newTab ? '_blank' : undefined}
-      rel={item.newTab ? 'noopener noreferrer' : undefined}
-      onClick={onNavigate}
-      className={cn(
-        'flex items-center gap-3 px-4 py-3.5 rounded-2xl transition-all font-bold text-sm',
-        isActive
-          ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/20'
-          : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800',
-      )}
-    >
-      <item.icon className="h-4 w-4" />
-      {item.title}
-    </Link>
-  );
-}
-
-export function DashboardTopNav() {
+/**
+ * The dashboard top bar. Navigation lives in the shared DashboardSidebar (a drawer below 1024px,
+ * opened by the menu button here), so phone and desktop always show the same items.
+ */
+export function DashboardTopNav({ onMenuClick, menuControls }: { onMenuClick?: () => void; menuControls?: string }) {
   const user = useAuthStore((state) => state.user);
   const logout = useLogout();
   const brand = useShellBrand();
   const { isPlatformOwner, isTenantAdmin } = useAuth();
   // Developer accounts have no organisation to join and no business apps to switch to.
   const developerOnly = !!user && !isPlatformOwner && isDeveloperOnly(user.roles, user.tenants);
-  const { accountGroup, orgGroup, developerGroup, securityGroup, platformGroup } = useDashboardNav();
-  // Single source of truth shared with DashboardSidebar (see useDashboardNav) — previously
-  // this drawer kept its own hard-coded MOBILE_PLATFORM_ITEMS gated on isPlatformOwner only,
-  // which hid Developer/Apps from legitimate tenant admins/developers that the desktop
-  // sidebar correctly showed them to (and vice versa for a couple of platform-only items).
-  const secondaryGroups = [orgGroup, developerGroup, securityGroup, platformGroup].filter(
-    (g): g is NavGroup => g !== null,
-  );
-  const pathname = usePathname();
-  const [mobileOpen, setMobileOpen] = useState(false);
   const [accountPanelOpen, setAccountPanelOpen] = useState(false);
 
   const displayTitle = brand.isPlatform ? 'Codevertex Accounts' : `${brand.name} Accounts`;
@@ -126,85 +79,6 @@ export function DashboardTopNav() {
     svc.key === 'mail' && svc.href ? { ...svc, href: `${SERVICE_URLS.mail}/login?tenant=${orgSlug}` } : svc,
   );
 
-  const drawer = (
-    <AnimatePresence>
-      {mobileOpen && (
-        <>
-          {/* Backdrop — rendered at body level to avoid stacking context issues */}
-          <motion.div
-            key="backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            style={{ position: 'fixed', inset: 0, zIndex: 9998 }}
-            className="bg-black/60 backdrop-blur-sm lg:hidden"
-            onClick={() => setMobileOpen(false)}
-          />
-          {/* Right-side drawer */}
-          <motion.div
-            key="drawer"
-            initial={{ x: '100%' }}
-            animate={{ x: 0 }}
-            exit={{ x: '100%' }}
-            transition={{ type: 'spring', damping: 30, stiffness: 300 }}
-            style={{ position: 'fixed', top: 0, right: 0, bottom: 0, zIndex: 9999, width: '80%', maxWidth: '24rem' }}
-            className="bg-white dark:bg-slate-900 shadow-2xl flex flex-col overflow-y-auto lg:hidden"
-          >
-            {/* Drawer header */}
-            <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100 dark:border-slate-800">
-              <span className="font-black text-slate-900 dark:text-white uppercase tracking-tight text-sm">
-                Navigation
-              </span>
-              <button
-                onClick={() => setMobileOpen(false)}
-                className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                aria-label="Close menu"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            {/* Nav links — sourced from the same useDashboardNav groups as the desktop
-                sidebar, so mobile and desktop can never again show different sets of
-                items to the same role. */}
-            <nav className="flex-1 px-4 py-4 space-y-1">
-              {accountGroup.items.map((item) => (
-                <MobileDrawerLink key={item.href} item={item} pathname={pathname} onNavigate={() => setMobileOpen(false)} />
-              ))}
-              {MOBILE_EXTRA_ACCOUNT_ITEMS.map((item) => (
-                <MobileDrawerLink key={item.href} item={item} pathname={pathname} onNavigate={() => setMobileOpen(false)} />
-              ))}
-
-              {secondaryGroups.map((group) => (
-                <div key={group.label}>
-                  <div className="pt-4 pb-2 px-4">
-                    <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 flex items-center gap-1.5">
-                      <group.icon className="h-3 w-3" /> {group.label}
-                    </p>
-                  </div>
-                  {group.items.map((item) => (
-                    <MobileDrawerLink key={item.href} item={item} pathname={pathname} onNavigate={() => setMobileOpen(false)} />
-                  ))}
-                </div>
-              ))}
-
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  onClick={() => { logout(); setMobileOpen(false); }}
-                  className="flex items-center gap-3 w-full px-4 py-3.5 rounded-2xl text-rose-500 font-bold text-sm hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-all"
-                >
-                  <LogOut className="h-4 w-4" />
-                  Sign Out
-                </button>
-              </div>
-            </nav>
-          </motion.div>
-        </>
-      )}
-    </AnimatePresence>
-  );
-
   return (
     <>
     <header className="h-14 md:h-20 border-b border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md sticky top-0 z-30 px-4 sm:px-8 flex items-center justify-between">
@@ -215,7 +89,9 @@ export function DashboardTopNav() {
           variant="ghost"
           size="icon"
           className="lg:hidden rounded-xl"
-          onClick={() => setMobileOpen(true)}
+          onClick={onMenuClick}
+          aria-label="Open menu"
+          aria-controls={menuControls}
         >
           <Menu className="h-5 w-5 text-slate-600 dark:text-slate-400" />
         </Button>
@@ -306,8 +182,6 @@ export function DashboardTopNav() {
         </div>
       </div>
     </AccountPanel>
-    {/* Portal: drawer rendered at document.body to escape header's backdrop-filter stacking context */}
-    {typeof document !== 'undefined' && createPortal(drawer, document.body)}
     </>
   );
 }

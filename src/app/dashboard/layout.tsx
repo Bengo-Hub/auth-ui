@@ -2,7 +2,7 @@
 
 import { AppSplash } from '@/components/layout/AppSplash';
 import { DashboardBottomNav } from '@/components/layout/DashboardBottomNav';
-import { DashboardSidebar } from '@/components/layout/DashboardSidebar';
+import { DashboardSidebar, SIDEBAR_ID } from '@/components/layout/DashboardSidebar';
 import { DashboardTopNav } from '@/components/layout/DashboardTopNav';
 import { VeraWidget } from '@/components/vera/VeraWidget';
 import { VerifyEmailPrompt } from '@/components/auth/VerifyEmailPrompt';
@@ -14,7 +14,7 @@ import { DEVELOPER_LOGIN_PATH, isDeveloperOnly } from '@/lib/developer-access';
 import { MFA_SETUP_PATH, mfaEnrollmentHref } from '@/lib/mfa-enrollment';
 import { useAuthStore } from '@/store/auth-store';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 export default function DashboardLayout({
   children,
@@ -28,6 +28,8 @@ export default function DashboardLayout({
   const { user, isLoading: meLoading, isPlatformOwner, hasAnyRole } = useAuth(true);
   const router = useRouter();
   const pathname = usePathname();
+  // Phone and tablet drawer of the shared sidebar, opened from the top nav's menu button.
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated && !meLoading) {
@@ -129,9 +131,9 @@ export default function DashboardLayout({
   return (
     <TenantBrandScope slug={isPlatformOwner ? null : activeTenantSlug}>
     <div className="flex h-screen bg-muted/40 overflow-hidden">
-      <DashboardSidebar />
+      <DashboardSidebar mobileOpen={menuOpen} onMobileOpenChange={setMenuOpen} />
       <div className="flex-1 flex flex-col overflow-hidden">
-        <DashboardTopNav />
+        <DashboardTopNav menuControls={SIDEBAR_ID} onMenuClick={() => setMenuOpen(true)} />
         {/* Graduated email-verification prompt. Non-blocking: notification-bearing roles
             escalate (warning → forced wait), everyone else just sees a standing reminder. */}
         <VerifyEmailPrompt />
