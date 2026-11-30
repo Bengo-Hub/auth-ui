@@ -18,6 +18,7 @@ import { useToast } from '@/hooks/use-toast';
 import apiClient from '@/lib/api-client';
 import { oauthProviders, type OAuthProviderDef } from '@/lib/oauth/catalog';
 import { formatDate } from '@/lib/user-timezone';
+import { isValidReturnUrl } from '@/lib/utils';
 
 export interface LinkedIdentity {
   id: string;
@@ -85,16 +86,19 @@ export function SignInMethodsSection({ disabled = false }: { disabled?: boolean 
     reported.current = true;
     if (linked) {
       toast({ title: `${nameOf(linked)} linked`, description: `You can now sign in with ${nameOf(linked)}.` });
+      // Linked on the way into an app ("sign in and link TikTok"): carry on there.
+      const next = searchParams.get('return_to');
+      if (next && isValidReturnUrl(next)) window.setTimeout(() => window.location.assign(next), 1200);
     } else if (linkError) {
       toast({ title: 'Could not link the account', description: linkError, variant: 'destructive' });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
 
-  const link = async (provider: OAuthProviderDef) => {
+  const link = async (provider: OAuthProviderDef, returnTo?: string) => {
     setBusy(provider.id);
     try {
-      const res = await apiClient.post(`/api/v1/auth/me/identities/${provider.id}/link`, {});
+      const res = await apiClient.post(`/api/v1/auth/me/identities/${provider.id}/link`, returnTo ? { return_to: returnTo } : {});
       const url = res.data?.authorization_url;
       if (!url) throw new Error('no authorization_url');
       window.location.href = url;
@@ -116,6 +120,25 @@ export function SignInMethodsSection({ disabled = false }: { disabled?: boolean 
       setBusy(null);
     }
   };
+
+  // ?link=<provider>: the person signed in to link a provider that shares no email (TikTok). Start
+  // the link once, unless that provider is already linked; ?next= is where to continue afterwards.
+  const autoLinked = useRef(false);
+  useEffect(() => {
+    const wanted = searchParams.get('link');
+    if (autoLinked.current || !wanted || isLoading || disabled) return;
+    const provider = providers.find((p) => p.id === wanted);
+    if (!provider) return;
+    autoLinked.current = true;
+    const next = searchParams.get('next');
+    const safeNext = next && isValidReturnUrl(next) ? next : undefined;
+    if (identities.some((i) => i.provider === wanted)) {
+      if (safeNext) window.location.assign(safeNext);
+      return;
+    }
+    void link(provider, safeNext);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, isLoading, providers, identities, disabled]);
 
   const lastMethod = isLastSignInMethod(identities, hasPassword);
 

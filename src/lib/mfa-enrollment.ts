@@ -13,6 +13,8 @@ export const MFA_SETUP_PATH = '/dashboard/security/2fa-setup';
  */
 export const MFA_COPY = {
   signInAgain: 'This organisation asks for an authenticator code. Sign in again to continue.',
+  setupFirst:
+    'Your role in this organisation needs an authenticator app, and your account has none yet. Sign in and we take you to set it up. It takes a minute.',
   enrollTitle: 'Set up your authenticator app to continue',
   enrollBody:
     'Your organisation requires a second sign-in step for your role. Set up an authenticator app now. When you finish, we sign you out so you can sign in again with its code.',

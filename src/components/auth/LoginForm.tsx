@@ -90,6 +90,9 @@ export function LoginForm() {
   // Set by the authorize endpoint when the organisation's MFA policy asks for a second step the
   // current session did not prove.
   const mfaReason = searchParams.get('reason') === 'mfa_required';
+  // The policy covers the person but the account has no authenticator yet: set one up first.
+  // A person already signed in is sent straight to the setup by MfaSetupHop on the login page.
+  const mfaSetupReason = searchParams.get('reason') === 'mfa_setup';
 
   const [email, setEmail] = useState(searchParams.get('login_hint') ?? '');
   const [password, setPassword] = useState('');
@@ -491,6 +494,7 @@ export function LoginForm() {
       <form onSubmit={handleSubmit} className="space-y-4">
         {notice && <AuthNotice tone="success">{notice}</AuthNotice>}
         {mfaReason && !notice && <AuthNotice tone="info">{MFA_COPY.signInAgain}</AuthNotice>}
+        {mfaSetupReason && !notice && <AuthNotice tone="info">{MFA_COPY.setupFirst}</AuthNotice>}
         {error && <AuthNotice>{error}</AuthNotice>}
 
         <div className="space-y-1.5">

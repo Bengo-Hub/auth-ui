@@ -16,9 +16,29 @@ import { useAuthBrand } from '@/components/auth/AuthBrand';
 import { ProviderLogo } from '@/components/oauth/provider-logo';
 import apiClient from '@/lib/api-client';
 import { oauthProviders, type OAuthProviderDef } from '@/lib/oauth/catalog';
-import { getSafeReturnUrl } from '@/lib/utils';
+import { getSafeReturnUrl, isValidReturnUrl } from '@/lib/utils';
 
 type ActiveIntegration = { name: string };
+
+const OAUTH_RETURN_KEY = 'oauth_return_to';
+
+function rememberOAuthReturnTo(returnTo: string) {
+  try {
+    sessionStorage.setItem(OAUTH_RETURN_KEY, returnTo);
+  } catch {
+    // Private mode: the link path then returns to the accounts dashboard.
+  }
+}
+
+/** The return_to of the last social sign-in started in this tab, if it is still a safe one. */
+export function recallOAuthReturnTo(): string | null {
+  try {
+    const v = sessionStorage.getItem(OAUTH_RETURN_KEY);
+    return v && isValidReturnUrl(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Providers are central: auth-api serves the same Google, Microsoft and GitHub apps to every tenant
@@ -48,8 +68,12 @@ function OAuthButton({ provider, label }: { provider: OAuthProviderDef; label: s
     setIsLoading(true);
     setFailed(false);
     try {
+      const returnTo = getSafeReturnUrl(searchParams.get('return_to'), '/dashboard');
+      // A refused provider callback comes back to /login without return_to; keep it for the
+      // "sign in and link" path (OAuthErrorBanner).
+      rememberOAuthReturnTo(returnTo);
       const response = await apiClient.post(`/api/v1/auth/oauth/${provider.id}/start`, {
-        return_to: getSafeReturnUrl(searchParams.get('return_to'), '/dashboard'),
+        return_to: returnTo,
         // The explicit tenant param only, as before: tenant context rides in the signed OAuth state.
         tenant_slug: flow.loginTenant,
         client_id: flow.clientId || undefined,
