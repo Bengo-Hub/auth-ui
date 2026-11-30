@@ -26,6 +26,12 @@ export function socialLinkHint(error: string | null, providerId: string | null):
   const e = error.toLowerCase();
   const name = providerName(providerId);
   if (isNotLinkedError(error)) {
+    // auth-api names the provider account that tried ("the TikTok account "Eng.T" is not linked"),
+    // so someone signed in to another TikTok account in this browser sees which one it was.
+    const tried = /account "([^"]+)" is not linked/i.exec(error)?.[1];
+    if (tried) {
+      return `You are signed in to ${name} as "${tried}", which is not linked to a Codevertex account. If you linked a different ${name} account, sign out of ${name} and try again. Otherwise sign in below with your email or Google, and we link "${tried}" for you.`;
+    }
     return `${name} does not share your email, so we cannot match it to your account. Sign in below with your email or Google, and we link ${name} for you. Next time ${name} signs you in directly.`;
   }
   const refused =

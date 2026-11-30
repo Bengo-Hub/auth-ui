@@ -43,3 +43,13 @@ describe('isLastSignInMethod', () => {
     expect(isLastSignInMethod(one, true)).toBe(false);
   });
 });
+
+describe('socialLinkHint names the provider account that tried', () => {
+  it('says which TikTok account is signed in when it is not linked', () => {
+    const err = 'the TikTok account "Eng.T" is not linked to a Codevertex account yet: TikTok shares no email';
+    const hint = socialLinkHint(err, 'tiktok') ?? '';
+    expect(isNotLinkedError(err)).toBe(true);
+    expect(hint).toContain('"Eng.T"');
+    expect(hint).toContain('sign out of TikTok');
+  });
+});
