@@ -15,7 +15,7 @@ import { getActiveTimeZone } from '@/lib/user-timezone';
 // security certificate, and switches the domain on when it is ready. Used by the organization
 // itself (My organization) and by platform owners for any tenant.
 
-type DomainStatus = 'pending_dns' | 'issuing' | 'active' | 'failed' | 'removing';
+type DomainStatus = 'pending_dns' | 'dns_timeout' | 'issuing' | 'active' | 'failed' | 'paused' | 'removing';
 
 type Domain = {
   id: string;
@@ -39,7 +39,13 @@ const STATUS: Record<DomainStatus, { label: string; tone: string }> = {
   active: { label: 'Live', tone: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300' },
   failed: { label: 'Needs attention', tone: 'bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-300' },
   removing: { label: 'Removing', tone: 'bg-muted text-muted-foreground' },
+  // DNS never pointed here within the wait (7 days): no more automatic checks, Check again works.
+  dns_timeout: { label: 'Stopped checking DNS', tone: 'bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-300' },
+  // The plan stopped including the domain and the grace ended; an upgrade restores it.
+  paused: { label: 'Paused (plan)', tone: 'bg-muted text-muted-foreground' },
 };
+
+const UNKNOWN_STATUS = { label: 'Checking', tone: 'bg-muted text-muted-foreground' };
 
 function errorMessage(e: unknown, fallback: string): string {
   const data = (e as { response?: { data?: { message?: string; error_description?: string } } })?.response?.data;
@@ -165,7 +171,7 @@ export function DomainsTab({ tenantId }: { tenantId: string }) {
         {list.map((d) => {
           const st = d.status === 'pending_dns' && d.dns_mode === 'cloudflare'
             ? { ...STATUS.pending_dns, label: 'Setting up DNS' }
-            : STATUS[d.status];
+            : STATUS[d.status] ?? UNKNOWN_STATUS;
           return (
             <li key={d.id} className="rounded-xl border border-border bg-card p-4 space-y-3">
               <div className="flex flex-wrap items-center gap-2 justify-between">
@@ -185,7 +191,7 @@ export function DomainsTab({ tenantId }: { tenantId: string }) {
 
               {d.dns_record && (
                 <div className="rounded-lg bg-muted/60 p-3 text-sm space-y-2">
-                  <p>At the company where you bought the domain, add this DNS record. We check it every minute and finish the rest.</p>
+                  <p>At the company that runs the domain&apos;s DNS, add this DNS record. We check it often at first and less often later, then finish the rest.</p>
                   <div className="grid grid-cols-[auto_1fr_auto] gap-x-3 gap-y-1 items-center font-mono text-xs">
                     <span className="text-muted-foreground">Type</span><span>{d.dns_record.type}</span><span />
                     <span className="text-muted-foreground">Name</span><span className="break-all">{d.dns_record.name}</span>
@@ -193,7 +199,7 @@ export function DomainsTab({ tenantId }: { tenantId: string }) {
                     <span className="text-muted-foreground">Value</span><span>{d.dns_record.value}</span>
                     <button type="button" aria-label="Copy value" onClick={() => copy(d.dns_record!.value)} className="p-1 hover:text-primary"><Copy className="h-3.5 w-3.5" /></button>
                   </div>
-                  <p className="text-xs text-muted-foreground">Remove any other A, AAAA or CNAME record for the same name first.</p>
+                  <p className="text-xs text-muted-foreground">Remove any other A, AAAA or CNAME record for the same name first. On Cloudflare, keep the record DNS only (grey cloud) so the certificate can be issued.</p>
                 </div>
               )}
 
