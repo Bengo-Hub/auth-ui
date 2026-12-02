@@ -370,6 +370,8 @@ export function SignupForm() {
       ? selectedTenant?.slug || ''
       : newOrgSlug;
 
+    const signupPhone = (isFBO ? phoneNumber : isISP ? ispWhatsapp : phoneNumber).trim();
+
     const payload: Record<string, any> = {
       email,
       tenant_slug: tenantSlug,
@@ -384,6 +386,9 @@ export function SignupForm() {
         timezone,
         org_size: orgSize || undefined,
         use_cases: useCases.length > 0 ? useCases : undefined,
+        // The WhatsApp number the form asks for (Forever and ISP sign-ups) is the person's phone;
+        // before 2026-12-02 it was required here and then never sent.
+        ...(signupPhone ? { phone: signupPhone } : {}),
       },
     };
 
@@ -421,6 +426,10 @@ export function SignupForm() {
         vat_registered_on: vatRegistered && vatRegisteredOn ? vatRegisteredOn : undefined,
         metadata: {
           org_size: orgSize,
+          // The business's public contact details start as the sign-up's own (it can change them in
+          // each app later): the email it signed up with and its WhatsApp number.
+          contact_email: email.trim() || undefined,
+          ...(signupPhone ? { whatsapp_number: signupPhone, contact_phone: signupPhone } : {}),
           // ISP / Telecom provider details (shown for the 'isp' or 'hotspot' use-case)
           ...(isISP
             ? {
