@@ -15,6 +15,7 @@ import {
   useAdminResetPassword,
   useAdminSendResetEmail,
   useEntitledServiceTags,
+  useAssignableRoles,
   type TenantMember,
 } from '@/hooks/use-dashboard-api';
 import { useQuery } from '@tanstack/react-query';
@@ -23,12 +24,19 @@ import { useDebouncedValue } from '@bengo-hub/shared-ui-lib/search';
 import { Loader2, Plus, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { outletsPath, type TenantOutlet } from './shared';
-import { TEAM_ROLES, assignableRoles, buildTeamColumns } from './team-columns';
-import { AssignOutletDialog, MemberRolesDialog, MULTI_OUTLET_ROLES, ResetPasswordDialog, ServiceAccessDialog, SetPinDialog, TempPasswordRevealDialog, type OutletAssignment } from './team-dialogs';
+import { buildTeamColumns } from './team-columns';
+import { AssignOutletDialog, MemberRolesDialog, MULTI_OUTLET_ROLES, ResetPasswordDialog, roleLabel, ServiceAccessDialog, SetPinDialog, TempPasswordRevealDialog, type OutletAssignment } from './team-dialogs';
+
+// The API's own refusal (role_not_grantable, member_not_manageable, ...) says what went wrong and
+// what to do; show it instead of a generic failure.
+function apiErrorMessage(err: unknown, fallback: string): string {
+  const data = (err as { response?: { data?: { error?: string; message?: string } } })?.response?.data;
+  return data?.error ?? data?.message ?? fallback;
+}
 
 // ── Team ─────────────────────────────────────────────────────────────────────
 
-export function TeamTab({ tenantId, tenantSlug, useCase }: { tenantId: string; tenantSlug: string; useCase?: string }) {
+export function TeamTab({ tenantId, tenantSlug }: { tenantId: string; tenantSlug: string }) {
   const { toast } = useToast();
   const [page, setPage] = useState(1);
   const LIMIT = 20;
@@ -53,7 +61,15 @@ export function TeamTab({ tenantId, tenantSlug, useCase }: { tenantId: string; t
   const [servicesTarget, setServicesTarget] = useState<TenantMember | null>(null);
   const [rolesTarget, setRolesTarget] = useState<TenantMember | null>(null);
   const entitledTags = useEntitledServiceTags(tenantId);
-  const rolesToOffer = useMemo(() => assignableRoles(useCase, entitledTags), [useCase, entitledTags]);
+  // The roles this person may give here, decided by auth-api (plan services, and only roles whose
+  // permissions they hold themselves).
+  const assignable = useAssignableRoles(tenantId);
+  const rolesToOffer = useMemo(() => (assignable.data ?? []).map((r) => r.role_code), [assignable.data]);
+  const noRolesToGive = !assignable.isLoading && rolesToOffer.length === 0;
+  // The picked invite role, or a sensible first choice once the list is known.
+  const inviteRoleValue = rolesToOffer.includes(inviteRole)
+    ? inviteRole
+    : rolesToOffer.includes('staff') ? 'staff' : (rolesToOffer[0] ?? '');
 
   const addMember = useAddTenantMember(tenantId);
   const updateMember = useUpdateTenantMember(tenantId);
@@ -92,19 +108,26 @@ export function TeamTab({ tenantId, tenantSlug, useCase }: { tenantId: string; t
 
   const members = data?.data ?? [];
   const total = data?.total ?? 0;
+  // Filter by any role this person can give, plus the roles shown on this page (a service's own
+  // role, or one only the platform gives), so every visible role can be filtered on.
+  const roleFilterChoices = useMemo(
+    () => Array.from(new Set([...rolesToOffer, ...members.flatMap((m) => m.roles), ...(roleFilter ? [roleFilter] : [])])).sort(),
+    [rolesToOffer, members, roleFilter],
+  );
 
   const [inviteOutletId, setInviteOutletId] = useState('');
   const [inviteOutletIds, setInviteOutletIds] = useState<string[]>([]);
-  const inviteMultiOutlet = outlets.length > 1 && MULTI_OUTLET_ROLES.includes(inviteRole);
+  const inviteMultiOutlet = outlets.length > 1 && MULTI_OUTLET_ROLES.includes(inviteRoleValue);
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!inviteRoleValue) return;
     try {
       // Backend resolves the email to an existing user, or creates the account
       // on the fly (#3) and returns a one-time temp_password.
       const result = await addMember.mutateAsync({
         email: inviteEmail,
-        roles: [inviteRole],
+        roles: [inviteRoleValue],
         ...(inviteName ? { name: inviteName } : {}),
         ...(inviteMultiOutlet
           ? (inviteOutletIds.length > 0 ? { outlet_ids: inviteOutletIds } : {})
@@ -122,9 +145,7 @@ export function TeamTab({ tenantId, tenantSlug, useCase }: { tenantId: string; t
       setInviteOutletId('');
       setInviteOutletIds([]);
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { error?: string; message?: string } } })?.response?.data?.error
-        ?? (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      toast({ title: msg ?? 'Failed to add member', variant: 'destructive' });
+      toast({ title: apiErrorMessage(err, 'Failed to add member'), variant: 'destructive' });
     }
   };
 
@@ -140,8 +161,8 @@ export function TeamTab({ tenantId, tenantSlug, useCase }: { tenantId: string; t
       });
       toast({ title: `Outlet assigned for ${outletTarget.name ?? outletTarget.email}` });
       setOutletTarget(null);
-    } catch {
-      toast({ title: 'Failed to assign outlet', variant: 'destructive' });
+    } catch (err: unknown) {
+      toast({ title: apiErrorMessage(err, 'Failed to assign outlet'), variant: 'destructive' });
     }
   };
 
@@ -150,8 +171,8 @@ export function TeamTab({ tenantId, tenantSlug, useCase }: { tenantId: string; t
     try {
       await removeMember.mutateAsync(userId);
       toast({ title: 'Member removed' });
-    } catch {
-      toast({ title: 'Failed to remove member', variant: 'destructive' });
+    } catch (err: unknown) {
+      toast({ title: apiErrorMessage(err, 'Failed to remove member'), variant: 'destructive' });
     }
   };
 
@@ -159,8 +180,8 @@ export function TeamTab({ tenantId, tenantSlug, useCase }: { tenantId: string; t
     try {
       await setMemberStatus.mutateAsync({ userId: m.user_id, status, roles: m.roles });
       toast({ title: `${m.name ?? m.email} ${status === 'active' ? 'activated' : status}` });
-    } catch {
-      toast({ title: 'Failed to update member status', variant: 'destructive' });
+    } catch (err: unknown) {
+      toast({ title: apiErrorMessage(err, 'Failed to update member status'), variant: 'destructive' });
     }
   };
 
@@ -168,7 +189,7 @@ export function TeamTab({ tenantId, tenantSlug, useCase }: { tenantId: string; t
     if (!resetPwTarget) return;
     sendResetEmail.mutate(resetPwTarget.user_id, {
       onSuccess: () => { toast({ title: `Reset email sent to ${resetPwTarget.name ?? resetPwTarget.email}` }); setResetPwTarget(null); },
-      onError: () => toast({ title: 'Failed to send reset email', variant: 'destructive' }),
+      onError: (err) => toast({ title: apiErrorMessage(err, 'Failed to send reset email'), variant: 'destructive' }),
     });
   };
 
@@ -176,7 +197,7 @@ export function TeamTab({ tenantId, tenantSlug, useCase }: { tenantId: string; t
     if (!resetPwTarget) return;
     resetPassword.mutate({ id: resetPwTarget.user_id, new_password: password }, {
       onSuccess: () => { toast({ title: `Password updated for ${resetPwTarget.name ?? resetPwTarget.email}` }); setResetPwTarget(null); },
-      onError: () => toast({ title: 'Failed to set password', variant: 'destructive' }),
+      onError: (err) => toast({ title: apiErrorMessage(err, 'Failed to set password'), variant: 'destructive' }),
     });
   };
 
@@ -187,7 +208,7 @@ export function TeamTab({ tenantId, tenantSlug, useCase }: { tenantId: string; t
         if (res?.temp_password) setTempPwInfo({ email: resetPwTarget.email, password: res.temp_password, context: 'reset' });
         setResetPwTarget(null);
       },
-      onError: () => toast({ title: 'Failed to generate password', variant: 'destructive' }),
+      onError: (err) => toast({ title: apiErrorMessage(err, 'Failed to generate password'), variant: 'destructive' }),
     });
   };
 
@@ -199,8 +220,8 @@ export function TeamTab({ tenantId, tenantSlug, useCase }: { tenantId: string; t
       toast({ title: `PIN set for ${pinTarget.name ?? pinTarget.email}` });
       setPinTarget(null);
       setPin('');
-    } catch {
-      toast({ title: 'Failed to set PIN', variant: 'destructive' });
+    } catch (err: unknown) {
+      toast({ title: apiErrorMessage(err, 'Failed to set PIN'), variant: 'destructive' });
     }
   };
 
@@ -248,9 +269,11 @@ export function TeamTab({ tenantId, tenantSlug, useCase }: { tenantId: string; t
           </div>
           <div className="w-40 space-y-1">
             <Label className="text-xs font-bold uppercase tracking-widest text-slate-400">Role</Label>
-            <select value={inviteRole} onChange={(e) => setInviteRole(e.target.value)}
+            <select value={inviteRoleValue} onChange={(e) => setInviteRole(e.target.value)}
+              disabled={assignable.isLoading || noRolesToGive}
               className="w-full h-12 px-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium">
-              {rolesToOffer.map((r) => <option key={r} value={r}>{(r.charAt(0).toUpperCase() + r.slice(1)).replace(/_/g, ' ')}</option>)}
+              {assignable.isLoading && <option value="">Loading…</option>}
+              {rolesToOffer.map((r) => <option key={r} value={r}>{roleLabel(r, assignable.data)}</option>)}
             </select>
           </div>
           <div className="w-32 space-y-1">
@@ -289,12 +312,19 @@ export function TeamTab({ tenantId, tenantSlug, useCase }: { tenantId: string; t
             </div>
           )}
           <div className="flex items-end">
-            <Button type="submit" disabled={addMember.isPending}
+            <Button type="submit" disabled={addMember.isPending || !inviteRoleValue}
               className="h-12 px-6 rounded-2xl bg-primary hover:bg-primary/90 text-white font-bold shadow-lg shadow-primary/20">
               {addMember.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Add'}
             </Button>
           </div>
         </form>
+        {noRolesToGive && (
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-4">
+            {assignable.isError
+              ? 'You do not have permission to add team members or change their roles here. Ask an organisation admin.'
+              : 'There are no roles you can give in this organisation. Roles are limited to your plan\'s services and to the access you hold yourself.'}
+          </p>
+        )}
       </div>
 
       {/* Members list */}
@@ -330,7 +360,7 @@ export function TeamTab({ tenantId, tenantSlug, useCase }: { tenantId: string; t
               <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}
                 className="h-11 px-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium w-full sm:w-40">
                 <option value="">All Roles</option>
-                {TEAM_ROLES.map((r) => <option key={r} value={r} className="capitalize">{r.charAt(0).toUpperCase() + r.slice(1)}</option>)}
+                {roleFilterChoices.map((r) => <option key={r} value={r}>{roleLabel(r, assignable.data)}</option>)}
               </select>
               <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}
                 className="h-11 px-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium w-full sm:w-36">
@@ -357,7 +387,7 @@ export function TeamTab({ tenantId, tenantSlug, useCase }: { tenantId: string; t
           key={rolesTarget.user_id}
           tenantId={tenantId}
           target={rolesTarget}
-          roles={rolesToOffer}
+          roles={assignable.data ?? []}
           onClose={() => setRolesTarget(null)}
         />
       )}

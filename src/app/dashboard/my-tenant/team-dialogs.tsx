@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useUpdateTenantMember, type TenantMember } from '@/hooks/use-dashboard-api';
+import { useUpdateTenantMember, type AssignableRole, type TenantMember } from '@/hooks/use-dashboard-api';
 import { useToast } from '@/hooks/use-toast';
 import { AppWindow, Copy, KeyRound, Loader2, Lock, Mail, MapPin, UserCog } from 'lucide-react';
 import type { TenantOutlet } from './shared';
@@ -333,8 +333,20 @@ export function TempPasswordRevealDialog({
   );
 }
 
-// Change a member's roles. Roles they already hold stay listed so an edit never strips a service's
-// own role by accident; auth-api refuses a super role and keeps the organisation with an admin.
+/**
+ * A role's display name: the catalogue name auth-api sends with the assignable roles, else the
+ * code made readable (a role the member holds that the caller may not give, or a service's own).
+ */
+export function roleLabel(code: string, roles: AssignableRole[] | undefined): string {
+  const name = roles?.find((r) => r.role_code === code)?.name?.trim();
+  if (name && name !== code) return name;
+  const words = code.replace(/_/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+// Change a member's roles. The choices are the roles auth-api says the signed-in person may give
+// (assignable-roles); roles the member already holds stay listed so an edit never strips a service's
+// own role by accident. auth-api still decides, and its refusal (role_not_grantable) is shown.
 export function MemberRolesDialog({
   tenantId,
   target,
@@ -343,14 +355,17 @@ export function MemberRolesDialog({
 }: {
   tenantId: string;
   target: TenantMember;
-  /** The roles a tenant admin can assign. */
-  roles: string[];
+  /** The roles the signed-in person may give in this organisation. */
+  roles: AssignableRole[];
   onClose: () => void;
 }) {
   const { toast } = useToast();
   const updateMember = useUpdateTenantMember(tenantId);
   const [picked, setPicked] = useState<string[]>(target.roles);
-  const choices = useMemo(() => Array.from(new Set([...roles, ...target.roles])), [roles, target.roles]);
+  const choices = useMemo(
+    () => Array.from(new Set([...roles.map((r) => r.role_code), ...target.roles])),
+    [roles, target.roles],
+  );
 
   const toggle = (role: string) =>
     setPicked((cur) => (cur.includes(role) ? cur.filter((r) => r !== role) : [...cur, role]));
@@ -383,9 +398,9 @@ export function MemberRolesDialog({
           <fieldset className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <legend className="sr-only">Roles this person holds</legend>
             {choices.map((role) => (
-              <label key={role} className="flex items-center gap-3 min-h-11 text-sm text-slate-700 dark:text-slate-200 capitalize">
+              <label key={role} className="flex items-center gap-3 min-h-11 text-sm text-slate-700 dark:text-slate-200">
                 <input type="checkbox" checked={picked.includes(role)} onChange={() => toggle(role)} />
-                {role.replace(/_/g, ' ')}
+                {roleLabel(role, roles)}
               </label>
             ))}
           </fieldset>

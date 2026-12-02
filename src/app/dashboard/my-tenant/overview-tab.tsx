@@ -18,6 +18,9 @@ export function TenantOverview({ tenant }: { tenant: { id: string; name: string;
   const planLabel = activePlan?.name ?? 'No active plan';
 
   const { toast } = useToast();
+  // Registering sign-in URLs on the platform's OAuth clients is a platform owner action (auth-api,
+  // 2026-12-02); a slug change moves them on its own for everyone else.
+  const { isPlatformOwner } = useAuth();
   const provision = useProvisionTenantOAuthRedirects();
   const reprovision = {
     isPending: provision.isPending,
@@ -73,19 +76,21 @@ export function TenantOverview({ tenant }: { tenant: { id: string; name: string;
         </dl>
       </div>
 
-      <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h3 className="text-sm font-black uppercase tracking-widest text-slate-400 mb-1">Sign-in URLs</h3>
-          <p className="text-sm text-slate-600 dark:text-slate-400 max-w-xl">
-            Signing in to each app only works at the address for your slug (<span className="font-mono">{tenant.slug}</span>).
-            They update on their own when the slug changes. If signing in fails after a change, register them again here.
-          </p>
+      {isPlatformOwner && (
+        <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h3 className="text-sm font-black uppercase tracking-widest text-slate-400 mb-1">Sign-in URLs</h3>
+            <p className="text-sm text-slate-600 dark:text-slate-400 max-w-xl">
+              Signing in to each app only works at the address for your slug (<span className="font-mono">{tenant.slug}</span>).
+              They update on their own when the slug changes. If signing in fails after a change, register them again here.
+            </p>
+          </div>
+          <Button variant="outline" onClick={() => reprovision.mutate()} disabled={reprovision.isPending}>
+            {reprovision.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+            Reprovision sign-in URLs
+          </Button>
         </div>
-        <Button variant="outline" onClick={() => reprovision.mutate()} disabled={reprovision.isPending}>
-          {reprovision.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
-          Reprovision sign-in URLs
-        </Button>
-      </div>
+      )}
     </div>
   );
 }

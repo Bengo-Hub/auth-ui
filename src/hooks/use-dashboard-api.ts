@@ -454,6 +454,39 @@ export function useTenantMembers(
   });
 }
 
+/** One role the signed-in person may give in the organisation (auth-api anti-escalation rule). */
+export interface AssignableRole {
+  role_code: string;
+  name: string;
+  description: string;
+  scope: string;
+  is_wildcard: boolean;
+  permission_codes: string[];
+}
+
+function httpStatus(err: unknown): number | undefined {
+  return (err as { response?: { status?: number } })?.response?.status;
+}
+
+/**
+ * The roles the signed-in person may give in this organisation: the plan's services and
+ * cross-service job roles, limited to what they hold themselves. A 403 (no team permission) is
+ * final, so it is not retried; the screen shows an empty state instead.
+ */
+export function useAssignableRoles(tenantId: string | undefined) {
+  return useQuery<AssignableRole[]>({
+    queryKey: ['assignable-roles', tenantId],
+    queryFn: async () => {
+      const response = await apiClient.get(`/api/v1/admin/tenants/${tenantId}/assignable-roles`);
+      const raw = ((response as { data?: unknown }).data ?? response) as { roles?: AssignableRole[] };
+      return raw?.roles ?? [];
+    },
+    enabled: !!tenantId,
+    staleTime: STALE_MS,
+    retry: (count, err) => httpStatus(err) !== 403 && httpStatus(err) !== 401 && count < 2,
+  });
+}
+
 export function useAddTenantMember(tenantId: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
