@@ -275,6 +275,12 @@ export function TenantMembersDialog({ tenantId, tenantName }: TenantMembersDialo
                               {roleLabel(member.roles[0])}
                             </span>
                           )}
+                          {member.kind && member.kind !== 'staff' && (
+                            // Customers and system accounts are not the organisation's staff.
+                            <span className="rounded-full px-2 py-0.5 text-xs font-semibold bg-indigo-100 text-indigo-800 dark:bg-indigo-500/15 dark:text-indigo-300">
+                              {member.kind === 'system' ? 'System account' : 'Customer'}
+                            </span>
+                          )}
                           <PermissionActionButton
                             permission="auth.users.manage"
                             icon={Trash2}

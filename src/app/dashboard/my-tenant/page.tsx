@@ -5,6 +5,7 @@ import { useAuth } from '@/hooks/useAuth';
 import {
     AlertCircle,
     Building2,
+    Contact,
     CreditCard,
     DatabaseBackup,
     Globe,
@@ -17,12 +18,13 @@ import { useEffect, useState } from 'react';
 import { TenantOverview } from './overview-tab';
 import { BranchesTab } from './branches-tab';
 import { TeamTab } from './team-tab';
+import { CustomersTab } from './customers-tab';
 import { BillingTab } from './billing-tab';
 import { SupportTab } from './support-tab';
 import { BackupsTab } from './backups-tab';
 import { DomainsTab } from './domains-tab';
 
-type Tab = 'overview' | 'branding' | 'branches' | 'team' | 'billing' | 'domains' | 'backups' | 'support';
+type Tab = 'overview' | 'branding' | 'branches' | 'team' | 'customers' | 'billing' | 'domains' | 'backups' | 'support';
 
 export default function MyTenantPage() {
   const { user, isTenantAdmin } = useAuth();
@@ -30,7 +32,7 @@ export default function MyTenantPage() {
   // A link such as an email's "manage your domain" opens a tab directly (?tab=domains).
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get('tab');
-    const known: Tab[] = ['overview', 'branding', 'branches', 'team', 'billing', 'domains', 'backups', 'support'];
+    const known: Tab[] = ['overview', 'branding', 'branches', 'team', 'customers', 'billing', 'domains', 'backups', 'support'];
     if (wanted && (known as string[]).includes(wanted)) setActiveTab(wanted as Tab);
   }, []);
 
@@ -69,6 +71,7 @@ export default function MyTenantPage() {
     { id: 'branding', label: 'Branding', icon: Palette },
     { id: 'branches', label: 'Branches', icon: Store },
     { id: 'team', label: 'Team', icon: Users },
+    { id: 'customers', label: 'Customers', icon: Contact },
     { id: 'billing', label: 'Billing', icon: CreditCard },
     { id: 'domains', label: 'Domains', icon: Globe },
     { id: 'backups', label: 'Backups', icon: DatabaseBackup },
@@ -104,6 +107,7 @@ export default function MyTenantPage() {
       {activeTab === 'branding' && <BrandingTab />}
       {activeTab === 'branches' && <BranchesTab tenantSlug={tenant.slug} />}
       {activeTab === 'team' && <TeamTab tenantId={tenant.id} tenantSlug={tenant.slug} />}
+      {activeTab === 'customers' && <CustomersTab tenantId={tenant.id} />}
       {activeTab === 'billing' && <BillingTab tenantSlug={tenant.slug} user={user} />}
       {activeTab === 'domains' && <DomainsTab tenantId={tenant.id} />}
       {activeTab === 'backups' && <BackupsTab tenantId={tenant.id} />}

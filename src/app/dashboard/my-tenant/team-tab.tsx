@@ -97,6 +97,8 @@ export function TeamTab({ tenantId, tenantSlug }: { tenantId: string; tenantSlug
   });
   const outlets = outletsData ?? [];
 
+  // The Team list is staff only: customers have their own tab, and system accounts (platform
+  // management, never staff of an organisation) are listed apart below.
   const { data, isLoading } = useTenantMembers(tenantId, true, {
     page,
     limit: LIMIT,
@@ -104,7 +106,11 @@ export function TeamTab({ tenantId, tenantSlug }: { tenantId: string; tenantSlug
     role: roleFilter,
     status: statusFilter,
     outlet_id: outletFilter,
+    kind: 'staff',
   });
+  const { data: systemData } = useTenantMembers(tenantId, true, { page: 1, limit: 50, kind: 'system' });
+  const systemAccounts = systemData?.data ?? [];
+  const [showSystem, setShowSystem] = useState(false);
 
   const members = data?.data ?? [];
   const total = data?.total ?? 0;
@@ -380,6 +386,31 @@ export function TeamTab({ tenantId, tenantSlug }: { tenantId: string; tenantSlug
             </div>
           }
         />
+
+        {systemAccounts.length > 0 && (
+          <div className="rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 p-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                <span className="font-semibold text-slate-700 dark:text-slate-200">System accounts</span>{' '}
+                ({systemAccounts.length}): platform management accounts with access here. They are not staff of this organisation.
+              </p>
+              <button type="button" onClick={() => setShowSystem((v) => !v)} aria-expanded={showSystem}
+                className="min-h-11 px-3 text-sm font-semibold text-primary hover:underline self-start sm:self-auto">
+                {showSystem ? 'Hide' : 'Show'}
+              </button>
+            </div>
+            {showSystem && (
+              <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
+                {systemAccounts.map((m) => (
+                  <li key={m.user_id} className="py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-sm">
+                    <span className="text-slate-800 dark:text-slate-100">{m.name ?? m.email}{m.name ? <span className="text-slate-400"> · {m.email}</span> : null}</span>
+                    <span className="text-xs text-slate-400">{m.roles.map((r) => roleLabel(r, assignable.data)).join(', ')}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
       </section>
 
       {rolesTarget && (

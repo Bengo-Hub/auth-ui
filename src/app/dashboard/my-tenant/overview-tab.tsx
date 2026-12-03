@@ -10,7 +10,8 @@ import { Building2, CreditCard, Loader2, RefreshCw, Users } from 'lucide-react';
 // ── Overview ─────────────────────────────────────────────────────────────────
 
 export function TenantOverview({ tenant }: { tenant: { id: string; name: string; slug: string }; user: ReturnType<typeof useAuth>['user'] }) {
-  const { data: membersResult } = useTenantMembers(tenant.id, true);
+  // Staff only: customers and system accounts are not the organisation's team.
+  const { data: membersResult } = useTenantMembers(tenant.id, true, { kind: 'staff' });
   // Plan shown here uses the SAME live source as the Billing tab (pricing API),
   // so Overview and Billing never contradict each other (#4).
   const { data: subData } = useServiceSubscriptions(tenant.id);
@@ -33,7 +34,7 @@ export function TenantOverview({ tenant }: { tenant: { id: string; name: string;
 
   const stats = [
     { label: 'Organization', value: tenant.name, icon: Building2, color: 'text-primary', bg: 'bg-primary/10' },
-    { label: 'Members', value: String(membersResult?.total || '—'), icon: Users, color: 'text-blue-500', bg: 'bg-blue-50' },
+    { label: 'Team members', value: String(membersResult?.total || '—'), icon: Users, color: 'text-blue-500', bg: 'bg-blue-50' },
     { label: 'Plan', value: planLabel, icon: CreditCard, color: 'text-purple-500', bg: 'bg-purple-50' },
   ];
 

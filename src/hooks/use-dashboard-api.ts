@@ -369,9 +369,19 @@ export interface TenantMember {
   services?: string[];
   /** Services the member gets ("*" = every service); absent when it could not be decided. */
   effective_services?: string[];
+  /**
+   * staff, customer (every role a customer role, auth-api CUSTOMER_ROLES) or system (a
+   * platform-management account, never a tenant's staff). Absent from an older auth-api.
+   */
+  kind?: MemberKind;
+  /** system or person. */
+  account_type?: AccountType;
   created_at: string;
   updated_at: string;
 }
+
+export type MemberKind = 'staff' | 'customer' | 'system';
+export type AccountType = 'system' | 'person';
 
 export interface MemberFilters {
   page?: number;
@@ -380,6 +390,8 @@ export interface MemberFilters {
   role?: string;
   status?: string;
   outlet_id?: string;
+  /** Which members to list; absent lists every kind. */
+  kind?: MemberKind | 'all';
 }
 
 export interface PaginatedMembers {
@@ -425,7 +437,7 @@ export function useTenantMembers(
   enabled = true,
   filters: MemberFilters = {}
 ) {
-  const { page = 1, limit = 20, search = '', role = '', status = '', outlet_id = '' } = filters;
+  const { page = 1, limit = 20, search = '', role = '', status = '', outlet_id = '', kind = '' } = filters;
   return useQuery({
     queryKey: tenantId ? tenantMemberKeys(tenantId).list(filters) : ['tenant-members'],
     queryFn: async (): Promise<PaginatedMembers> => {
@@ -437,6 +449,7 @@ export function useTenantMembers(
       if (role) params.set('role', role);
       if (status) params.set('status', status);
       if (outlet_id) params.set('outlet_id', outlet_id);
+      if (kind) params.set('kind', kind);
       const response = await apiClient.get(
         `/api/v1/admin/tenants/${tenantId}/members?${params.toString()}`
       );
@@ -461,6 +474,8 @@ export interface AssignableRole {
   description: string;
   scope: string;
   is_wildcard: boolean;
+  /** A customer role (auth-api CUSTOMER_ROLES): given by the services' own signup flows. */
+  is_customer?: boolean;
   permission_codes: string[];
 }
 
@@ -470,14 +485,15 @@ function httpStatus(err: unknown): number | undefined {
 
 /**
  * The roles the signed-in person may give in this organisation: the plan's services and
- * cross-service job roles, limited to what they hold themselves. A 403 (no team permission) is
- * final, so it is not retried; the screen shows an empty state instead.
+ * cross-service job roles, limited to what they hold themselves. The Team screen asks for staff
+ * roles only (kind "staff"): customer roles come from the services' own signup flows. A 403 (no
+ * team permission) is final, so it is not retried; the screen shows an empty state instead.
  */
-export function useAssignableRoles(tenantId: string | undefined) {
+export function useAssignableRoles(tenantId: string | undefined, kind: 'staff' | 'all' = 'staff') {
   return useQuery<AssignableRole[]>({
-    queryKey: ['assignable-roles', tenantId],
+    queryKey: ['assignable-roles', tenantId, kind],
     queryFn: async () => {
-      const response = await apiClient.get(`/api/v1/admin/tenants/${tenantId}/assignable-roles`);
+      const response = await apiClient.get(`/api/v1/admin/tenants/${tenantId}/assignable-roles?kind=${kind}`);
       const raw = ((response as { data?: unknown }).data ?? response) as { roles?: AssignableRole[] };
       return raw?.roles ?? [];
     },
@@ -722,6 +738,8 @@ export interface PlatformUser {
   last_login_at?: string;
   terms_accepted: boolean;
   memberships?: UserMembership[];
+  /** system: a platform-management account, never a tenant's staff; person otherwise. */
+  account_type?: AccountType;
   created_at: string;
   updated_at: string;
 }
@@ -788,6 +806,24 @@ export function useUpdateAdminUser() {
   return useMutation({
     mutationFn: async ({ id, ...payload }: { id: string; email?: string; profile?: Record<string, any> }) => {
       const response = await apiClient.patch(`/api/v1/admin/users/${id}`, payload);
+      return ((response as unknown as { data?: PlatformUser }).data ?? response) as PlatformUser;
+    },
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({ queryKey: userKeys.all() });
+      queryClient.invalidateQueries({ queryKey: userKeys.detail(vars.id) });
+    },
+  });
+}
+
+/**
+ * Marks an account as a system account or a person (platform owners only, audited by auth-api).
+ * The new value reaches the person's tokens at their next sign-in or refresh.
+ */
+export function useSetAccountType() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, account_type }: { id: string; account_type: AccountType }) => {
+      const response = await apiClient.patch(`/api/v1/admin/users/${id}/account-type`, { account_type });
       return ((response as unknown as { data?: PlatformUser }).data ?? response) as PlatformUser;
     },
     onSuccess: (_data, vars) => {

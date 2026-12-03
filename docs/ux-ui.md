@@ -165,6 +165,31 @@ See treasury-ui and notifications-ui docs for full UX/UI and API details.
 - Actions: Invite user, edit role, deactivate
 - Invite modal: email input, role selector, send invitation
 
+### My Organization: Team, Customers and system accounts (`/dashboard/my-tenant`, 2026-12-02)
+
+- **Team** lists staff only (`members?kind=staff`). System accounts (platform management accounts with
+  access to the organisation) sit below the table in a small "System accounts" note with a Show/Hide
+  toggle; they are never staff. The Overview's "Team members" count is staff only too.
+- **Customers** (new tab) lists customer memberships (`members?kind=customer`): name, email, roles,
+  service, joined and status, with search and a status filter. It is read-only apart from Remove, shown
+  only with `auth.users.delete`; the API applies the Team gates (`auth.users.view`, `auth.users.delete`).
+- **Invite and role pickers** offer staff roles only (`assignable-roles?kind=staff`).
+- **Roles dialog**: wide (`max-w-4xl`) and responsive. Roles are grouped by service from the role
+  `scope` (POS, Inventory, Hadia, Digitika, ERP, ...) with a "Shared / common" group for platform and
+  cross-service job roles, and "Other roles they hold" for roles outside the caller's list. Each group
+  has a header, a picked count and a select-all; one search box filters every role. Built in
+  `my-tenant/role-groups.tsx`.
+- **Service Access dialog**: the same wide layout, services in a grid. When a ticked service needs a
+  role, each service gets a picker of the staff roles the caller may give. A service with no staff role
+  in the catalogue says it "has not synced its roles yet"; one whose roles the caller cannot give says
+  so. Save waits until each ticked service with a choice has a role picked.
+
+### Platform Users: system accounts (`/dashboard/platform/users`)
+
+- A "System account" badge next to the email of every account with `account_type: "system"`.
+- Platform owners get "Mark as system account" / "Mark as a person" in the row menu
+  (`PATCH /api/v1/admin/users/{id}/account-type`, audited). Tokens change at the person's next sign-in.
+
 ### Developer Portal (`/dashboard/developer`)
 
 **Access**: `admin` role

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -8,6 +8,7 @@ import { useUpdateTenantMember, type AssignableRole, type TenantMember } from '@
 import { useToast } from '@/hooks/use-toast';
 import { AppWindow, Copy, KeyRound, Loader2, Lock, Mail, MapPin, UserCog } from 'lucide-react';
 import type { TenantOutlet } from './shared';
+import { GroupedRolePicker } from './role-groups';
 
 // Modal dialogs used by TeamTab's member list: outlet assignment, service-PIN
 // assignment, and the one-time temp-password reveal shown after inviting a
@@ -367,8 +368,7 @@ export function MemberRolesDialog({
     [roles, target.roles],
   );
 
-  const toggle = (role: string) =>
-    setPicked((cur) => (cur.includes(role) ? cur.filter((r) => r !== role) : [...cur, role]));
+  const label = useCallback((code: string) => roleLabel(code, roles), [roles]);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -384,31 +384,29 @@ export function MemberRolesDialog({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 shadow-2xl w-full max-w-md p-8 max-h-[90dvh] overflow-y-auto">
+      <div role="dialog" aria-modal="true" aria-labelledby="member-roles-title"
+        className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 shadow-2xl w-full max-w-4xl p-5 sm:p-8 max-h-[90dvh] overflow-y-auto">
         <div className="flex items-center gap-3 mb-6">
           <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
             <UserCog className="h-5 w-5 text-primary" />
           </div>
           <div>
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white">Roles</h3>
-            <p className="text-xs text-slate-400 mt-0.5">{target.name ?? target.email}</p>
+            <h3 id="member-roles-title" className="text-lg font-bold text-slate-900 dark:text-white">Roles</h3>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {target.name ?? target.email} · {picked.length} role{picked.length !== 1 ? 's' : ''} picked
+            </p>
           </div>
         </div>
         <form onSubmit={save} className="space-y-5">
-          <fieldset className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <legend className="sr-only">Roles this person holds</legend>
-            {choices.map((role) => (
-              <label key={role} className="flex items-center gap-3 min-h-11 text-sm text-slate-700 dark:text-slate-200">
-                <input type="checkbox" checked={picked.includes(role)} onChange={() => toggle(role)} />
-                {roleLabel(role, roles)}
-              </label>
-            ))}
-          </fieldset>
-          <p className="text-xs text-slate-400">The person gets the new access the next time they sign in.</p>
-          <div className="flex gap-3 pt-2">
-            <Button type="button" variant="outline" className="flex-1 h-12 rounded-2xl" onClick={onClose}>Cancel</Button>
+          <GroupedRolePicker choices={choices} roles={roles} picked={picked} onChange={setPicked} label={label} />
+          <p className="text-xs text-slate-400">
+            Only staff roles you may give are listed, grouped by service. Customer roles come from each service&apos;s own sign-up.
+            The person gets the new access the next time they sign in.
+          </p>
+          <div className="flex flex-col-reverse sm:flex-row gap-3 pt-2 sm:justify-end">
+            <Button type="button" variant="outline" className="h-12 sm:w-40 rounded-2xl" onClick={onClose}>Cancel</Button>
             <Button type="submit" disabled={updateMember.isPending || picked.length === 0}
-              className="flex-1 h-12 rounded-2xl bg-primary hover:bg-primary/90 text-white font-bold">
+              className="h-12 sm:w-40 rounded-2xl bg-primary hover:bg-primary/90 text-white font-bold">
               {updateMember.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}
             </Button>
           </div>
@@ -428,7 +426,10 @@ export const serviceLabel = (tag: string) =>
 
 interface RoleRequiredDetails {
   services?: string[];
+  /** Per service, the staff roles the signed-in person may give for it (never a customer role). */
   roles_by_service?: Record<string, string[]>;
+  /** Services whose catalogue holds no staff role at all: they have not synced their roles yet. */
+  unsynced_services?: string[];
 }
 
 // Which services keep this member (their user, roles and PIN in that service). Tenant admins get
@@ -467,7 +468,10 @@ export function ServiceAccessDialog({
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    const extraRoles = Object.values(rolesToAdd).filter(Boolean);
+    // A role picked for a service that was then unticked is not added.
+    const extraRoles = Object.entries(rolesToAdd)
+      .filter(([svc, role]) => Boolean(role) && picked.includes(svc))
+      .map(([, role]) => role);
     const roles = Array.from(new Set([...target.roles, ...extraRoles]));
     try {
       await updateMember.mutateAsync(
@@ -488,15 +492,23 @@ export function ServiceAccessDialog({
     }
   };
 
+  const unsynced = new Set(needRole?.unsynced_services ?? []);
+  // Only services someone can pick a role for block the save with a role prompt.
+  const missingPick = (needRole?.services ?? []).some(
+    (svc) => !followRoles && picked.includes(svc) && !unsynced.has(svc) &&
+      (needRole?.roles_by_service?.[svc]?.length ?? 0) > 0 && !rolesToAdd[svc],
+  );
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 shadow-2xl w-full max-w-md p-8 max-h-[90dvh] overflow-y-auto">
+      <div role="dialog" aria-modal="true" aria-labelledby="service-access-title"
+        className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 shadow-2xl w-full max-w-3xl p-5 sm:p-8 max-h-[90dvh] overflow-y-auto">
         <div className="flex items-center gap-3 mb-6">
           <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
             <AppWindow className="h-5 w-5 text-primary" />
           </div>
           <div>
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white">Service Access</h3>
+            <h3 id="service-access-title" className="text-lg font-bold text-slate-900 dark:text-white">Service Access</h3>
             <p className="text-xs text-slate-400 mt-0.5">{target.name ?? target.email}</p>
           </div>
         </div>
@@ -520,47 +532,60 @@ export function ServiceAccessDialog({
               </span>
             </label>
             {!followRoles && (
-              <fieldset className="space-y-2">
-                <legend className="text-xs font-bold uppercase tracking-widest text-slate-400 mb-1">Services they use</legend>
-                {choices.map((tag) => (
-                  <label key={tag} className="flex items-center gap-3 text-sm text-slate-700 dark:text-slate-200">
-                    <input type="checkbox" checked={picked.includes(tag)} onChange={() => toggle(tag)} />
-                    {serviceLabel(tag)}
-                  </label>
-                ))}
-                <p className="text-xs text-slate-400">Only services in your plan are listed. Unticked services remove this person from them.</p>
+              <fieldset className="rounded-2xl border border-slate-200 dark:border-slate-700 p-4">
+                <legend className="px-1 text-xs font-bold uppercase tracking-widest text-slate-400">Services they use</legend>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-x-4">
+                  {choices.map((tag) => (
+                    <label key={tag} className="flex items-center gap-3 min-h-11 text-sm text-slate-700 dark:text-slate-200 cursor-pointer">
+                      <input type="checkbox" checked={picked.includes(tag)} onChange={() => toggle(tag)} />
+                      {serviceLabel(tag)}
+                    </label>
+                  ))}
+                </div>
+                <p className="text-xs text-slate-400 mt-2">Only services in your plan are listed. Unticked services remove this person from them.</p>
               </fieldset>
             )}
             {needRole?.services?.length ? (
-              <div className="space-y-3 rounded-2xl border border-amber-300 bg-amber-50 dark:bg-amber-500/10 p-4">
+              <div role="alert" className="space-y-4 rounded-2xl border border-amber-300 bg-amber-50 dark:bg-amber-500/10 p-4">
                 <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">
                   Add a role for {needRole.services.map(serviceLabel).join(', ')} first.
                 </p>
-                {needRole.services.map((svc) => {
-                  const options = needRole.roles_by_service?.[svc] ?? [];
-                  return (
-                    <div key={svc} className="space-y-1">
-                      <Label className="text-xs font-bold uppercase tracking-widest text-slate-500">{serviceLabel(svc)} role</Label>
-                      <select
-                        value={rolesToAdd[svc] ?? ''}
-                        onChange={(e) => setRolesToAdd((cur) => ({ ...cur, [svc]: e.target.value }))}
-                        className="w-full h-11 px-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-                      >
-                        <option value="">Choose a role to add</option>
-                        {options.map((r) => <option key={r} value={r}>{r.replace(/_/g, ' ')}</option>)}
-                      </select>
-                      {options.length === 0 && (
-                        <p className="text-xs text-slate-500">No role is set up for this service yet; untick it or ask the platform team.</p>
-                      )}
-                    </div>
-                  );
-                })}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {needRole.services.map((svc) => {
+                    const options = needRole.roles_by_service?.[svc] ?? [];
+                    const selectId = `service-role-${svc}`;
+                    return (
+                      <div key={svc} className="space-y-1">
+                        <Label htmlFor={selectId} className="text-xs font-bold uppercase tracking-widest text-slate-500">{serviceLabel(svc)} role</Label>
+                        {unsynced.has(svc) ? (
+                          <p className="text-sm text-slate-600 dark:text-slate-300">
+                            {serviceLabel(svc)} has not synced its roles yet, so there is no staff role to give. Untick it for now, or ask the platform team.
+                          </p>
+                        ) : options.length === 0 ? (
+                          <p className="text-sm text-slate-600 dark:text-slate-300">
+                            None of the {serviceLabel(svc)} roles is one you can give. Ask someone who holds them, or untick it.
+                          </p>
+                        ) : (
+                          <select
+                            id={selectId}
+                            value={rolesToAdd[svc] ?? ''}
+                            onChange={(e) => setRolesToAdd((cur) => ({ ...cur, [svc]: e.target.value }))}
+                            className="w-full h-11 px-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                          >
+                            <option value="">Choose a role to add</option>
+                            {options.map((r) => <option key={r} value={r}>{r.replace(/_/g, ' ')}</option>)}
+                          </select>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             ) : null}
-            <div className="flex gap-3 pt-2">
-              <Button type="button" variant="outline" className="flex-1 h-12 rounded-2xl" onClick={onClose}>Cancel</Button>
-              <Button type="submit" disabled={updateMember.isPending}
-                className="flex-1 h-12 rounded-2xl bg-primary hover:bg-primary/90 text-white font-bold">
+            <div className="flex flex-col-reverse sm:flex-row gap-3 pt-2 sm:justify-end">
+              <Button type="button" variant="outline" className="h-12 sm:w-40 rounded-2xl" onClick={onClose}>Cancel</Button>
+              <Button type="submit" disabled={updateMember.isPending || missingPick}
+                className="h-12 sm:w-48 rounded-2xl bg-primary hover:bg-primary/90 text-white font-bold">
                 {updateMember.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : needRole ? 'Add role and save' : 'Save'}
               </Button>
             </div>

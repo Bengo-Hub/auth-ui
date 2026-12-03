@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { DataTableColumn } from '@bengo-hub/shared-ui-lib/data-table';
 import {
+  Cpu,
   MoreVertical,
   ShieldOff,
   ShieldCheck,
@@ -14,8 +15,10 @@ import {
 import {
   useAdminUserAction,
   usePurgeAdminUser,
+  useSetAccountType,
   type PlatformUser,
 } from '@/hooks/use-dashboard-api';
+import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -59,10 +62,41 @@ function StatusBadge({ status }: { status: string }) {
 // state and dialogs stay isolated per row, exactly as before — a single
 // shared page-level mutation would make every row's menu spin together,
 // which the original never did.
+/** Marks a platform-management account: it keeps its roles and logins but is never a tenant's staff. */
+export function SystemAccountBadge() {
+  return (
+    <span title="Platform management account: never staff or an employee of any organisation"
+      className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-indigo-100 text-indigo-800 dark:bg-indigo-500/15 dark:text-indigo-300">
+      <Cpu className="h-3 w-3" aria-hidden /> System account
+    </span>
+  );
+}
+
 function UserActionsCell({ user }: { user: PlatformUser }) {
   const { toast } = useToast();
+  const { isPlatformOwner } = useAuth();
   const action = useAdminUserAction();
   const purgeUser = usePurgeAdminUser();
+  const setAccountType = useSetAccountType();
+  const isSystem = user.account_type === 'system';
+
+  const toggleSystem = () => {
+    const next = isSystem ? 'person' : 'system';
+    setAccountType.mutate(
+      { id: user.id, account_type: next },
+      {
+        onSuccess: () => toast({
+          title: next === 'system' ? 'Marked as a system account' : 'Marked as a person',
+          description: `${user.email} ${next === 'system' ? 'is no longer listed as staff of any organisation' : 'is listed as a normal member again'}. Their tokens change at their next sign-in.`,
+        }),
+        onError: (err: any) => toast({
+          title: 'Error',
+          description: err?.response?.data?.error || 'Failed to change the account type.',
+          variant: 'destructive',
+        }),
+      },
+    );
+  };
   const [editing, setEditing] = useState(false);
   const [settingPin, setSettingPin] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -132,6 +166,12 @@ function UserActionsCell({ user }: { user: PlatformUser }) {
           <DropdownMenuItem onClick={() => setSettingPin(true)}>
             <KeyRound className="h-4 w-4 mr-2" /> Set PIN
           </DropdownMenuItem>
+          {isPlatformOwner && (
+            <DropdownMenuItem onClick={toggleSystem} disabled={setAccountType.isPending}>
+              <Cpu className="h-4 w-4 mr-2 text-indigo-600" />
+              {isSystem ? 'Mark as a person' : 'Mark as system account'}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
           {user.status !== 'active' && (
             <DropdownMenuItem onClick={() => doAction('activate')}>
@@ -172,7 +212,10 @@ export function buildUserColumns(cb: UserColumnCallbacks): DataTableColumn<Platf
       accessor: (u) => u.email,
       render: (u) => (
         <div>
-          <div className="font-medium text-sm">{u.email}</div>
+          <div className="font-medium text-sm flex items-center gap-2 flex-wrap">
+            {u.email}
+            {u.account_type === 'system' && <SystemAccountBadge />}
+          </div>
           <div className="text-xs text-muted-foreground font-mono">{u.id}</div>
         </div>
       ),
