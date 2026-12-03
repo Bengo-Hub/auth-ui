@@ -1,15 +1,17 @@
 'use client';
 
 /**
- * Second step of a social sign-in for an account with an authenticator app. The provider step has
- * already proved who the person is, but no session exists yet: the API hands us a short-lived signed
- * challenge, and the session cookie is set only once the 6-digit code checks out.
+ * Second step of a sign-in that owes a second factor (password, social provider or passkey first).
+ * No session exists yet: the API hands us a short-lived signed challenge, and the session cookie is
+ * set only once one method checks out. The account's default method shows first; "Use another
+ * method" lists the rest, and whichever passes first ends the step. An email or WhatsApp code is
+ * sent when its method is opened, with a resend once the countdown runs out.
  */
 
 import { Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 
 import { AuthBrandScope } from '@/components/auth/AuthBrand';
 import { AuthNotice, AuthShell } from '@/components/auth/AuthShell';
@@ -19,16 +21,108 @@ import { Label } from '@/components/ui/label';
 import apiClient from '@/lib/api-client';
 import { getSafeReturnUrl } from '@/lib/utils';
 
+type Method = 'totp' | 'email' | 'phone';
+interface MethodOption {
+  method: Method;
+  destination?: string;
+}
+
+const RESEND_SECONDS = 60;
+
+function methodLabel(m: MethodOption): string {
+  if (m.method === 'totp') return 'Authenticator app';
+  if (m.method === 'phone') return `WhatsApp code to ${m.destination ?? 'your phone'}`;
+  return `Email code to ${m.destination ?? 'your recovery email'}`;
+}
+
+function methodHint(m: MethodOption): string {
+  if (m.method === 'totp') return 'Enter the 6-digit code from your authenticator app to finish signing in.';
+  if (m.method === 'phone') return `We sent a 6-digit code on WhatsApp to ${m.destination ?? 'your phone'}.`;
+  return `We sent a 6-digit code to ${m.destination ?? 'your recovery email'}.`;
+}
+
 function MfaCard() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const challenge = searchParams.get('challenge') ?? '';
+  const [methods, setMethods] = useState<MethodOption[]>([]);
+  const [active, setActive] = useState<MethodOption | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [countdown, setCountdown] = useState(0);
+  const sentFor = useRef<Set<Method>>(new Set());
+
+  const sendCode = useCallback(
+    async (m: MethodOption) => {
+      if (m.method === 'totp') return;
+      setSending(true);
+      setError(null);
+      try {
+        await apiClient.post('/api/v1/auth/oauth/mfa/send', { challenge, method: m.method });
+        sentFor.current.add(m.method);
+        setCountdown(RESEND_SECONDS);
+      } catch (err) {
+        const res = (err as { response?: { status?: number } }).response;
+        if (res?.status === 429) setError('Too many codes requested. Wait a few minutes, or use another method.');
+        else setError('We could not send the code. Try again, or use another method.');
+      } finally {
+        setSending(false);
+      }
+    },
+    [challenge],
+  );
+
+  const choose = useCallback(
+    (m: MethodOption) => {
+      setActive(m);
+      setChoosing(false);
+      setCode('');
+      setError(null);
+      if (m.method !== 'totp' && !sentFor.current.has(m.method)) void sendCode(m);
+    },
+    [sendCode],
+  );
+
+  useEffect(() => {
+    if (!challenge) {
+      setLoading(false);
+      return;
+    }
+    let cancelled = false;
+    apiClient
+      .post('/api/v1/auth/oauth/mfa/methods', { challenge })
+      .then(({ data }) => {
+        if (cancelled) return;
+        const list: MethodOption[] = Array.isArray(data?.methods) && data.methods.length > 0 ? data.methods : [{ method: 'totp' }];
+        setMethods(list);
+        choose(list[0]);
+      })
+      .catch(() => {
+        // Older API, or the methods call failed: the authenticator still works.
+        if (cancelled) return;
+        const list: MethodOption[] = [{ method: 'totp' }];
+        setMethods(list);
+        setActive(list[0]);
+      })
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [challenge, choose]);
+
+  useEffect(() => {
+    if (countdown <= 0) return;
+    const t = setTimeout(() => setCountdown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [countdown]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!active) return;
     const digits = code.replace(/[\s-]/g, '');
     if (digits.length !== 6) {
       setError('Enter the 6-digit code.');
@@ -37,13 +131,16 @@ function MfaCard() {
     setBusy(true);
     setError(null);
     try {
-      const { data } = await apiClient.post('/api/v1/auth/oauth/mfa/verify', { challenge, totp_code: digits });
+      const { data } = await apiClient.post('/api/v1/auth/oauth/mfa/verify', { challenge, method: active.method, code: digits });
       const returnTo = getSafeReturnUrl(data?.return_to || searchParams.get('return_to'), '/dashboard');
       // The cookie is set now; the callback page loads the profile and follows return_to.
       router.replace(`/auth/callback?return_to=${encodeURIComponent(returnTo)}`);
     } catch (err) {
       const res = (err as { response?: { status?: number; data?: { code?: string } } }).response;
-      if (res?.data?.code === 'invalid_totp') setError('That code is not right. Try again.');
+      const apiCode = res?.data?.code ?? '';
+      if (apiCode === 'invalid_totp' || apiCode === 'code_invalid') setError('That code is not right. Try again.');
+      else if (apiCode === 'code_expired') setError('That code has expired. Send a new one, or use another method.');
+      else if (apiCode === 'code_locked') setError('Too many wrong codes. Send a new one, or use another method.');
       else if (res?.status === 429) setError('Too many wrong codes. Start the sign-in again.');
       else setError('This sign-in has expired. Start again.');
       setBusy(false);
@@ -60,14 +157,53 @@ function MfaCard() {
     );
   }
 
+  if (loading || !active) {
+    return (
+      <AuthShell title="Confirm it is you" subtitle="Loading your sign-in options.">
+        <div className="flex justify-center py-6">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      </AuthShell>
+    );
+  }
+
+  const others = methods.filter((m) => m.method !== active.method);
+
+  if (choosing) {
+    return (
+      <AuthShell title="Choose how to confirm" subtitle="Any one of these finishes your sign-in.">
+        <div className="space-y-3">
+          {methods.map((m) => (
+            <Button
+              key={m.method}
+              type="button"
+              variant={m.method === active.method ? 'default' : 'outline'}
+              className="h-12 w-full justify-start rounded-xl text-left"
+              onClick={() => choose(m)}
+            >
+              {methodLabel(m)}
+            </Button>
+          ))}
+          <button
+            type="button"
+            className="block w-full text-center text-sm text-muted-foreground hover:text-foreground"
+            onClick={() => setChoosing(false)}
+          >
+            Back
+          </button>
+        </div>
+      </AuthShell>
+    );
+  }
+
   return (
-    <AuthShell title="Confirm it is you" subtitle="Enter the 6-digit code from your authenticator app to finish signing in.">
+    <AuthShell title="Confirm it is you" subtitle={methodHint(active)}>
       <form onSubmit={submit} className="space-y-5">
         {error && <AuthNotice>{error}</AuthNotice>}
         <div className="space-y-1.5">
-          <Label htmlFor="totp_code">Verification code</Label>
+          <Label htmlFor="mfa_code">Verification code</Label>
           <Input
-            id="totp_code"
+            id="mfa_code"
             type="text"
             inputMode="numeric"
             autoComplete="one-time-code"
@@ -85,6 +221,26 @@ function MfaCard() {
         <Button type="submit" className="h-12 w-full rounded-full text-base font-semibold" disabled={busy}>
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Verify and sign in'}
         </Button>
+        {active.method !== 'totp' && (
+          <div className="text-center text-sm text-muted-foreground">
+            {countdown > 0 ? (
+              <span>You can ask for a new code in {countdown}s</span>
+            ) : (
+              <button type="button" className="font-medium text-primary hover:underline" disabled={sending} onClick={() => sendCode(active)}>
+                {sending ? 'Sending...' : 'Resend code'}
+              </button>
+            )}
+          </div>
+        )}
+        {others.length > 0 && (
+          <button
+            type="button"
+            className="block w-full text-center text-sm font-medium text-primary hover:underline"
+            onClick={() => setChoosing(true)}
+          >
+            Use another method
+          </button>
+        )}
         <Link href="/login" className="block text-center text-sm text-muted-foreground hover:text-foreground">
           Use a different account
         </Link>

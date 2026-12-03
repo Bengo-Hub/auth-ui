@@ -235,6 +235,8 @@ export function LoginForm() {
       const response = await apiClient.post('/api/v1/auth/login', payload);
       const data = response.data as {
         mfa_required?: boolean;
+        mfa_challenge?: string;
+        mfa_methods?: { method: string }[];
         mfa_enrollment_required?: boolean;
         access_token?: string;
         user?: LoginUser;
@@ -243,6 +245,17 @@ export function LoginForm() {
       };
 
       if (data.mfa_required) {
+        // An account with an email or WhatsApp code method (or one as its default) finishes on the
+        // shared second step, which offers the default first and the others as alternatives. An
+        // authenticator-only account keeps the inline code field below.
+        const hasCodeMethod = (data.mfa_methods ?? []).some((m) => m.method !== 'totp');
+        if (data.mfa_challenge && hasCodeMethod) {
+          let next = '/dashboard';
+          if (returnTo && isValidReturnUrl(returnTo)) next = returnTo;
+          else if (clientId && redirectUri) next = buildAuthorizeUrl(effectiveTenant, (u) => u);
+          router.push(`/auth/mfa?challenge=${encodeURIComponent(data.mfa_challenge)}&return_to=${encodeURIComponent(next)}`);
+          return;
+        }
         setMfaRequired(true);
         setIsLoading(false);
         setTimeout(() => totpInputRef.current?.focus(), 100);

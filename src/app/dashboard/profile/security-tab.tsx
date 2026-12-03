@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PasskeysSection } from '@/components/settings/PasskeysSection';
+import { RecoverySection } from '@/components/settings/RecoverySection';
 import { SignInMethodsSection } from '@/components/settings/SignInMethodsSection';
 import { useRevokeSession, useSessions } from '@/hooks/use-dashboard-api';
 import { useChangePassword } from '@/hooks/useProfile';
@@ -190,6 +191,11 @@ export function SecurityTab() {
             </div>
           </div>
         )}
+      </FieldCard>
+
+      {/* Recovery contacts and the default sign-in confirmation method */}
+      <FieldCard>
+        <RecoverySection disabled={demoRestricted} />
       </FieldCard>
 
       {/* Passkeys */}
