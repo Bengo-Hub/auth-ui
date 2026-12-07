@@ -3,7 +3,7 @@
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PhoneInputField } from '@bengo-hub/shared-ui-lib/contact';
-import { Clock, Globe, Mail } from 'lucide-react';
+import { Clock, Globe, Mail, Star } from 'lucide-react';
 
 // IANA timezones offered for a tenant's day/shift boundaries. East Africa first
 // (default Africa/Nairobi / EAT), then other common business zones. The backend
@@ -29,9 +29,11 @@ const TIMEZONES = [
 export function ContactSection({
   tenantData,
   updateField,
+  updateMetadata,
 }: {
   tenantData: any;
   updateField: (field: string, value: any) => void;
+  updateMetadata: (key: string, value: any) => void;
 }) {
   return (
     <section className="bg-white dark:bg-slate-900 p-8 rounded-[2rem] border border-slate-100 dark:border-slate-800 shadow-sm">
@@ -73,6 +75,24 @@ export function ContactSection({
             onChange={(e) => updateField('website', e.target.value)}
             className="rounded-xl h-12 bg-slate-50 dark:bg-slate-800 border-none font-bold"
           />
+        </div>
+        <div className="space-y-2 sm:col-span-2">
+          <Label htmlFor="google-review-url" className="text-xs font-black uppercase tracking-widest text-slate-400 flex items-center gap-2">
+            <Star className="h-3.5 w-3.5 text-primary" />
+            Google review link
+          </Label>
+          <Input
+            id="google-review-url"
+            value={tenantData?.metadata?.google_review_url || ''}
+            onChange={(e) => updateMetadata('google_review_url', e.target.value)}
+            placeholder="https://g.page/r/.../review or your Place ID"
+            className="rounded-xl h-12 bg-slate-50 dark:bg-slate-800 border-none font-bold"
+          />
+          <p className="text-xs text-slate-400 font-medium">
+            In your Google Business Profile, choose Ask for reviews and paste the link here. Your
+            chat assistant and apps use it to invite happy customers to rate you, now and then and
+            never on every visit. Leave it empty to turn the invite off.
+          </p>
         </div>
         <div className="space-y-2 sm:col-span-2">
           <Label className="text-xs font-black uppercase tracking-widest text-slate-400 flex items-center gap-2">

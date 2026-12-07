@@ -156,7 +156,7 @@ export function BrandingTab() {
           />
           <TypographySection tenantData={tenantData} updateMetadata={updateMetadata} />
           <ServiceBrandingSection tenantData={tenantData} updateMetadata={updateMetadata} />
-          <ContactSection tenantData={tenantData} updateField={updateField} />
+          <ContactSection tenantData={tenantData} updateField={updateField} updateMetadata={updateMetadata} />
           <OpeningHoursSection tenantData={tenantData} updateMetadata={updateMetadata} />
           <TaxComplianceSection tenantData={tenantData} updateField={updateField} />
           <EtimsSection tenantData={tenantData} />
