@@ -4,6 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PhoneInputField } from '@bengo-hub/shared-ui-lib/contact';
 import { Clock, Globe, Mail, Star } from 'lucide-react';
+import { MailboxFields } from './mailbox-fields';
 
 // IANA timezones offered for a tenant's day/shift boundaries. East Africa first
 // (default Africa/Nairobi / EAT), then other common business zones. The backend
@@ -44,11 +45,12 @@ export function ContactSection({
       <div className="grid sm:grid-cols-2 gap-6">
         <div className="space-y-2">
           <Label className="text-xs font-black uppercase tracking-widest text-slate-400">
-            Support Email
+            Main Email
           </Label>
           <div className="relative">
             <Mail className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <Input
+              type="email"
               value={tenantData?.contact_email || ''}
               onChange={(e) =>
                 updateField('contact_email', e.target.value)
@@ -66,6 +68,7 @@ export function ContactSection({
             onChange={(v) => updateField('contact_phone', v)}
           />
         </div>
+        <MailboxFields tenantData={tenantData} updateMetadata={updateMetadata} />
         <div className="space-y-2 sm:col-span-2">
           <Label className="text-xs font-black uppercase tracking-widest text-slate-400">
             Website
