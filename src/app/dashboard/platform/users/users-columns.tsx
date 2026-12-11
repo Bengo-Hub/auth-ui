@@ -72,6 +72,33 @@ export function SystemAccountBadge() {
   );
 }
 
+/**
+ * A person who signed up with only a phone has no email, but every account needs a unique one, so
+ * auth-api stores a stand-in (p2547...@placeholder.local) that is never mailed. It is shown as the
+ * person's name and number instead: the stand-in looked like a fake account and a real owner's
+ * account was deleted for it (11 December 2026).
+ */
+export function isPhoneAccount(u: PlatformUser): boolean {
+  return /^p\d{8,15}(-[0-9a-f]{8})?@placeholder\.local$/.test(u.email.toLowerCase());
+}
+
+/** How the account is named in lists, dialogs and toasts. */
+export function accountLabel(u: PlatformUser): string {
+  if (!isPhoneAccount(u)) return u.email;
+  const name = typeof u.profile?.name === 'string' ? u.profile.name.trim() : '';
+  const phone = typeof u.profile?.phone === 'string' ? u.profile.phone : '';
+  return [name, phone].filter(Boolean).join(' · ') || 'Phone sign-up (no email)';
+}
+
+function PhoneAccountBadge() {
+  return (
+    <span title="Signed up with a phone number and no email. The stored address is a stand-in that is never mailed."
+      className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-300">
+      Phone sign-up
+    </span>
+  );
+}
+
 function UserActionsCell({ user }: { user: PlatformUser }) {
   const { toast } = useToast();
   const { isPlatformOwner } = useAuth();
@@ -114,7 +141,7 @@ function UserActionsCell({ user }: { user: PlatformUser }) {
   const doDelete = () => {
     purgeUser.mutate(user.id, {
       onSuccess: () => {
-        toast({ title: 'Deleted', description: `${user.email} has been permanently deleted.` });
+        toast({ title: 'Deleted', description: `${accountLabel(user)} has been permanently deleted.` });
         setDeleting(false);
       },
       onError: (err: any) => {
@@ -136,11 +163,20 @@ function UserActionsCell({ user }: { user: PlatformUser }) {
           <DialogHeader>
             <DialogTitle className="text-destructive">Permanently delete this user?</DialogTitle>
             <DialogDescription>
-              This will permanently delete <span className="font-semibold">{user.email}</span> from
+              This will permanently delete <span className="font-semibold">{accountLabel(user)}</span> from
               auth and every service that holds a copy of their account (roles, PINs, staff/member
               records). This cannot be undone — the account cannot be recovered or recreated with
               its old history.
             </DialogDescription>
+            {isPhoneAccount(user) && (
+              <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+                This is a real person who signed up with their phone number; the
+                @placeholder.local address is only a stand-in for the email they never gave.
+                What they made in other apps (Hadia registries, orders, bookings) stays there
+                but they lose access to it. If they have a second account, merge instead of
+                deleting.
+              </p>
+            )}
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeleting(false)} disabled={purgeUser.isPending}>
@@ -209,11 +245,12 @@ export function buildUserColumns(cb: UserColumnCallbacks): DataTableColumn<Platf
       header: 'Email / ID',
       primary: true,
       sortable: true,
-      accessor: (u) => u.email,
+      accessor: (u) => accountLabel(u),
       render: (u) => (
         <div>
           <div className="font-medium text-sm flex items-center gap-2 flex-wrap">
-            {u.email}
+            {accountLabel(u)}
+            {isPhoneAccount(u) && <PhoneAccountBadge />}
             {u.account_type === 'system' && <SystemAccountBadge />}
           </div>
           <div className="text-xs text-muted-foreground font-mono">{u.id}</div>
