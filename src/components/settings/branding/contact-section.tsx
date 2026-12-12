@@ -3,8 +3,9 @@
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PhoneInputField } from '@bengo-hub/shared-ui-lib/contact';
-import { Clock, Globe, Mail, Star } from 'lucide-react';
+import { Clock, ExternalLink, Globe, Mail, Star } from 'lucide-react';
 import { MailboxFields } from './mailbox-fields';
+import { googleProfileSearch, reviewLinkToOpen } from '@/lib/google-review-link';
 
 // IANA timezones offered for a tenant's day/shift boundaries. East Africa first
 // (default Africa/Nairobi / EAT), then other common business zones. The backend
@@ -95,6 +96,32 @@ export function ContactSection({
             In your Google Business Profile, choose Ask for reviews and paste the link here. Your
             chat assistant and apps use it to invite happy customers to rate you, now and then and
             never on every visit. Leave it empty to turn the invite off.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={googleProfileSearch(tenantData)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-bold text-primary hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              Find your profile on Google
+            </a>
+            {reviewLinkToOpen(tenantData?.metadata?.google_review_url) && (
+              <a
+                href={reviewLinkToOpen(tenantData?.metadata?.google_review_url)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-bold text-primary hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                <Star className="h-3.5 w-3.5" />
+                Test your review link
+              </a>
+            )}
+          </div>
+          <p className="text-xs text-slate-400 font-medium">
+            Find your profile opens Google with your business name. Sign in with the Google account
+            that manages the profile, then choose Ask for reviews to copy the link.
           </p>
         </div>
         <div className="space-y-2 sm:col-span-2">
