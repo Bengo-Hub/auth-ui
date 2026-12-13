@@ -245,11 +245,10 @@ export function LoginForm() {
       };
 
       if (data.mfa_required) {
-        // An account with an email or WhatsApp code method (or one as its default) finishes on the
-        // shared second step, which offers the default first and the others as alternatives. An
-        // authenticator-only account keeps the inline code field below.
-        const hasCodeMethod = (data.mfa_methods ?? []).some((m) => m.method !== 'totp');
-        if (data.mfa_challenge && hasCodeMethod) {
+        // Every challenge finishes on the shared second step: it offers the default first and the
+        // rest (email or WhatsApp code, a backup code) as alternatives, so a lost authenticator is
+        // not a dead end. The inline code field below is only for an API that sends no challenge.
+        if (data.mfa_challenge) {
           let next = '/dashboard';
           if (returnTo && isValidReturnUrl(returnTo)) next = returnTo;
           else if (clientId && redirectUri) next = buildAuthorizeUrl(effectiveTenant, (u) => u);
