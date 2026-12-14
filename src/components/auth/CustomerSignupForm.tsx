@@ -7,6 +7,7 @@
  * app's client_id. Organisations are created by the separate wizard (SignupForm), never here.
  */
 
+import { BirthdayInput, formatBirthday, validateBirthday, type Birthday } from '@bengo-hub/shared-ui-lib/contact';
 import { Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -37,6 +38,7 @@ export function CustomerSignupForm() {
   const [email, setEmail] = useState(searchParams.get('login_hint') ?? '');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [birthday, setBirthday] = useState<Birthday | null>(null);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [emailTaken, setEmailTaken] = useState(false);
@@ -67,6 +69,8 @@ export function CustomerSignupForm() {
     e.preventDefault();
     if (name.trim().length < 2) return setError('Enter your name.');
     if (password.length < MIN_PASSWORD) return setError(`Use at least ${MIN_PASSWORD} characters for your password.`);
+    const birthdayError = birthday ? validateBirthday(birthday) : null;
+    if (birthdayError) return setError(birthdayError);
     if (!termsAccepted) return setError('Accept the terms to create your account.');
     if (await sendCode()) setStep('verify');
   };
@@ -93,7 +97,12 @@ export function CustomerSignupForm() {
         org_action: 'join_existing',
         client_id: flow.clientId || undefined,
         terms_accepted: true,
-        profile: { name: name.trim(), ...(phone.trim() ? { phone: phone.trim() } : {}) },
+        profile: {
+          name: name.trim(),
+          ...(phone.trim() ? { phone: phone.trim() } : {}),
+          // "DD/MM" or "DD/MM/YYYY"; apps that link the customer to the CRM pass it on.
+          ...(birthday ? { birthday: formatBirthday(birthday) } : {}),
+        },
       });
     } catch (err: any) {
       setBusy(false);
@@ -164,6 +173,7 @@ export function CustomerSignupForm() {
         <Label htmlFor="phone">Phone <span className="font-normal text-muted-foreground">(optional)</span></Label>
         <Input id="phone" type="tel" autoComplete="tel" inputMode="tel" placeholder="+254 712 345 678" value={phone} onChange={(e) => setPhone(e.target.value)} className="h-12 rounded-xl bg-card text-base" />
       </div>
+      <BirthdayInput value={birthday} onChange={setBirthday} label="Birthday (optional)" hint="So we can send you a birthday treat." disabled={busy} />
       <div className="space-y-1.5">
         <Label htmlFor="password">Password</Label>
         <Input id="password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-12 rounded-xl bg-card text-base" required />
