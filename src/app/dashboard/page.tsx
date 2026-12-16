@@ -3,7 +3,9 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/hooks/useAuth';
 import { useServiceSubscriptions } from '@/hooks/use-dashboard-api';
-import { LayoutDashboard, Mail } from 'lucide-react';
+import { customServicesFor } from '@/lib/tenant-api';
+import { Button } from '@/components/ui/button';
+import { ArrowRight, LayoutDashboard, Mail } from 'lucide-react';
 import { OverviewTab } from '@/components/dashboard/overview-tab';
 import { EmailHostingTab } from '@/components/dashboard/email-hosting-tab';
 
@@ -35,6 +37,13 @@ export default function DashboardPage() {
   );
   const canSeeEmailHosting = isPlatformOwner || hasEmailHosting;
 
+  // /me may return only the primary organisation, so it counts as a membership with the top-level roles.
+  const memberships = [...(user?.tenants ?? [])];
+  if (user?.tenant && !memberships.some((t) => t.slug === user.tenant?.slug)) {
+    memberships.push({ ...user.tenant, roles: user.roles ?? [] });
+  }
+  const customServices = customServicesFor(memberships);
+
   return (
     <div className="space-y-8">
       <header className="flex items-start gap-3">
@@ -46,6 +55,19 @@ export default function DashboardPage() {
           <p className="text-sm text-slate-500 dark:text-slate-400">{greetingWord()}, {displayName} — here's what's happening across your account.</p>
         </div>
       </header>
+
+      {customServices.map((s) => (
+        <section key={s.key} aria-label={s.name}
+          className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900">
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">{s.name}</h2>
+            <p className="text-sm text-slate-500 dark:text-slate-400">{s.description}</p>
+          </div>
+          <Button asChild className="w-full sm:w-auto">
+            <a href={s.href}>Open {s.name} <ArrowRight className="h-4 w-4" aria-hidden /></a>
+          </Button>
+        </section>
+      ))}
 
       <Tabs defaultValue="overview" className="w-full">
         <TabsList className="h-12 inline-flex w-auto bg-slate-100 dark:bg-slate-800/50 p-1.5 rounded-2xl border border-slate-200/50 dark:border-slate-800 shadow-sm gap-1 mb-6">

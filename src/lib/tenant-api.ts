@@ -91,6 +91,27 @@ export interface BrandableService {
    * only for that tenant, so other tenants never see it; the sign-in page still names it.
    */
   onlyForTenant?: string;
+  /**
+   * Where a custom service lives. The shared app switcher does not list custom services, so the
+   * dashboard shows its tenant's members an "Open" button with these addresses.
+   */
+  url?: { staff: string; customer: string };
+}
+
+/** A membership, as /auth/me returns it. */
+interface Membership {
+  slug: string;
+  roles?: string[];
+}
+
+/** The custom services of the organisations a person belongs to, each with the address that fits their role. */
+export function customServicesFor(memberships: Membership[]): { key: string; name: string; description: string; href: string }[] {
+  return BRANDABLE_SERVICES.flatMap((s) => {
+    const m = s.url && memberships.find((x) => x.slug === s.onlyForTenant);
+    if (!m || !s.url) return [];
+    const staff = (m.roles ?? []).some((r) => r !== 'customer');
+    return [{ key: s.key, name: s.appLabel, description: s.description, href: staff ? s.url.staff : s.url.customer }];
+  });
 }
 
 /** The brandable services a given tenant may see in its settings (custom services only for their tenant). */
@@ -126,7 +147,8 @@ export const BRANDABLE_SERVICES: BrandableService[] = [
     description: 'Catalogue, loans, holds and fines.' },
   // Custom service for one client: listed in branding settings only for the hadia tenant.
   { key: 'hadia', label: 'Hadia (gift registry)', appLabel: 'Hadia', clientId: 'hadia-ui', onlyForTenant: 'hadia',
-    description: 'Gift registries, guest pages and the staff console.' },
+    description: 'Gift registries, guest pages and the staff console.',
+    url: { staff: 'https://hadiafrica.com/admin', customer: 'https://hadiafrica.com/app' } },
 ];
 
 /** Public tenant record (metadata included) for pages that need more than the brand. */

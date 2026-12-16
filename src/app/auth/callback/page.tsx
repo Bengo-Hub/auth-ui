@@ -2,6 +2,7 @@
 
 import { useAuth } from '@/hooks/useAuth';
 import { mfaEnrollmentHref } from '@/lib/mfa-enrollment';
+import { isValidReturnUrl } from '@/lib/utils';
 import { Loader2 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect } from 'react';
@@ -25,16 +26,8 @@ function CallbackHandler() {
       }
       if (/^https:\/\//i.test(returnTo)) {
         // The API already validated this at sign-in start; check again before leaving the origin.
-        try {
-          const host = new URL(returnTo).hostname.toLowerCase();
-          if (host === window.location.hostname || host === 'codevertexafrica.com' || host.endsWith('.codevertexafrica.com')) {
-            window.location.replace(returnTo);
-            return;
-          }
-        } catch {
-          // fall through to the dashboard
-        }
-        router.replace('/dashboard');
+        if (isValidReturnUrl(returnTo)) window.location.replace(returnTo);
+        else router.replace('/dashboard');
         return;
       }
       router.replace(returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/dashboard');

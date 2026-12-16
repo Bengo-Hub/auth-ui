@@ -8,23 +8,22 @@ export function cn(...inputs: ClassValue[]) {
 /** SSO base URL for return_to validation (same as api-client). Must be set so service-originated login return_to (sso authorize URL) is allowed. */
 const SSO_ISSUER_BASE = (process.env.NEXT_PUBLIC_API_URL || 'https://sso.codevertexafrica.com').replace(/\/$/, '');
 
-/** Allowed origins for return_to (absolute URLs). Enables redirect to service landing after login from auth-ui. */
-const ALLOWED_REDIRECT_ORIGINS = [
-  'https://sso.codevertexafrica.com',
-  'https://accounts.codevertexafrica.com',
-  'https://ordering.codevertexafrica.com',
-  'https://books.codevertexafrica.com',
-  'https://pos.codevertexafrica.com',
-  'https://inventory.codevertexafrica.com',
-  'https://logistics.codevertexafrica.com',
-  'https://notifications.codevertexafrica.com',
-  'https://pricing.codevertexafrica.com',
-  'https://ispbilling.codevertexafrica.com',
-  'https://riderapp.codevertexafrica.com',
-  'https://theurbanloftcafe.com',
-  'https://marketflow.codevertexafrica.com',
-  'https://projects.codevertexafrica.com',
-  'https://ticketing.codevertexafrica.com',
+/**
+ * Apps on their own domain that a sign-in may return to, matched exactly. The same hosts as
+ * auth-api's AUTH_SECURITY_TENANT_APP_HOSTS (devops-k8s apps/auth-api/values.yaml): add a new app
+ * domain to both, or its people are left on the accounts dashboard after signing in.
+ */
+const OWN_DOMAIN_APP_HOSTS = [
+  'hadiafrica.com',
+  'www.hadiafrica.com',
+  'staging.hadiafrica.com',
+  'theurbanloftcafe.com',
+  'urbaneats.theurbanloftcafe.com',
+  'alphachinamarket.co.ke',
+  'www.alphachinamarket.co.ke',
+];
+
+const LOCAL_APP_ORIGINS = [
   'http://localhost:3000',
   'http://localhost:3010',
   'http://localhost:3011',
@@ -69,31 +68,17 @@ export function isValidReturnUrl(url: string | null | undefined): boolean {
     return true;
   }
 
-  // Fallback: sso authorize URL (avoids redirect loop when env or encoding differs on some browsers)
-  // Parsed, not substring-matched: "https://evil.example/?a=/api/v1/authorize&b=codevertexafrica.com"
-  // used to pass and made the login page an open redirect.
+  // The host is parsed, never substring-matched: "https://evil.example/?b=codevertexafrica.com" must
+  // not make the login page an open redirect. Same rule as auth-api's SafeOAuthReturnTo.
   try {
     const parsed = new URL(url);
+    if (LOCAL_APP_ORIGINS.includes(parsed.origin)) return true;
     const host = parsed.hostname.toLowerCase();
     const onPlatform = host === 'codevertexafrica.com' || host.endsWith('.codevertexafrica.com');
-    if (parsed.protocol === 'https:' && onPlatform && parsed.pathname === '/api/v1/authorize') {
-      return true;
-    }
+    return parsed.protocol === 'https:' && (onPlatform || OWN_DOMAIN_APP_HOSTS.includes(host));
   } catch {
-    // not an absolute URL
+    return false;
   }
-
-  // Allow redirect to known app origins (e.g. after login from landing, go to ordersapp / books)
-  try {
-    const parsed = new URL(url);
-    if (ALLOWED_REDIRECT_ORIGINS.includes(parsed.origin)) {
-      return true;
-    }
-  } catch {
-    // invalid URL
-  }
-
-  return false;
 }
 
 /**
