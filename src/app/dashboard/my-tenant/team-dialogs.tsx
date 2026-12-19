@@ -4,7 +4,13 @@ import { useCallback, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useUpdateTenantMember, type AssignableRole, type TenantMember } from '@/hooks/use-dashboard-api';
+import {
+  useOrgSwitcherMembers,
+  useSetOrgSwitcherMembers,
+  useUpdateTenantMember,
+  type AssignableRole,
+  type TenantMember,
+} from '@/hooks/use-dashboard-api';
 import { useToast } from '@/hooks/use-toast';
 import { AppWindow, Copy, KeyRound, Loader2, Lock, Mail, MapPin, UserCog } from 'lucide-react';
 import type { TenantOutlet } from './shared';
@@ -456,6 +462,12 @@ export function ServiceAccessDialog({
   );
   const [needRole, setNeedRole] = useState<RoleRequiredDetails | null>(null);
   const [rolesToAdd, setRolesToAdd] = useState<Record<string, string>>({});
+  // Cross-business access: whether this organisation shows in their organisation switcher.
+  const switcherMembers = useOrgSwitcherMembers(tenantId, !isAdmin);
+  const setSwitcherMembers = useSetOrgSwitcherMembers(tenantId);
+  const granted = switcherMembers.data?.includes(target.user_id) ?? false;
+  const [switcherAccess, setSwitcherAccess] = useState<boolean | null>(null);
+  const wantSwitcher = switcherAccess ?? granted;
 
   const choices = useMemo(() => {
     const tags = new Set<string>(entitledTags ?? Object.keys(SERVICE_LABELS));
@@ -479,6 +491,10 @@ export function ServiceAccessDialog({
           ? { user_id: target.user_id, roles: target.roles, services_follow_roles: true }
           : { user_id: target.user_id, roles, services: picked },
       );
+      if (switcherMembers.data && wantSwitcher !== granted) {
+        const others = switcherMembers.data.filter((id) => id !== target.user_id);
+        await setSwitcherMembers.mutateAsync(wantSwitcher ? [...others, target.user_id] : others);
+      }
       toast({ title: `Service access saved for ${target.name ?? target.email}` });
       onClose();
     } catch (err: unknown) {
@@ -545,6 +561,21 @@ export function ServiceAccessDialog({
                 <p className="text-xs text-slate-400 mt-2">Only services in your plan are listed. Unticked services remove this person from them.</p>
               </fieldset>
             )}
+            <label className="flex items-start gap-3 text-sm text-slate-700 dark:text-slate-200">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={wantSwitcher}
+                disabled={!switcherMembers.data}
+                onChange={(e) => setSwitcherAccess(e.target.checked)}
+              />
+              <span>
+                Cross-business access
+                <span className="block text-xs text-slate-400">
+                  Show this organisation in their organisation switcher, so they can move here from another business they work for without signing out. Owners and admins always have it.
+                </span>
+              </span>
+            </label>
             {needRole?.services?.length ? (
               <div role="alert" className="space-y-4 rounded-2xl border border-amber-300 bg-amber-50 dark:bg-amber-500/10 p-4">
                 <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">

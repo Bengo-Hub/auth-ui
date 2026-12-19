@@ -576,6 +576,38 @@ export function useSetTenantMemberStatus(tenantId: string | undefined) {
   });
 }
 
+// Staff, beyond owners and admins, who see this organisation in the in-app organisation switcher
+// of the apps they use (cross-business access; owners, admins and platform owners need no grant).
+export const orgSwitcherMembersKey = (tenantId: string) => ['org-switcher-members', tenantId] as const;
+
+export function useOrgSwitcherMembers(tenantId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: tenantId ? orgSwitcherMembersKey(tenantId) : ['org-switcher-members'],
+    queryFn: async (): Promise<string[]> => {
+      const response = await apiClient.get(`/api/v1/admin/tenants/${tenantId}/org-switcher-members`);
+      const raw = ((response as { data?: unknown }).data ?? response) as { user_ids?: string[] };
+      return raw?.user_ids ?? [];
+    },
+    enabled: enabled && !!tenantId,
+    staleTime: STALE_MS,
+  });
+}
+
+export function useSetOrgSwitcherMembers(tenantId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (userIds: string[]): Promise<string[]> => {
+      if (!tenantId) throw new Error('Tenant ID is required');
+      const response = await apiClient.put(`/api/v1/admin/tenants/${tenantId}/org-switcher-members`, { user_ids: userIds });
+      const raw = ((response as { data?: unknown }).data ?? response) as { user_ids?: string[] };
+      return raw?.user_ids ?? [];
+    },
+    onSuccess: (ids) => {
+      if (tenantId) queryClient.setQueryData(orgSwitcherMembersKey(tenantId), ids);
+    },
+  });
+}
+
 // Sets a 4-digit service PIN for a member (POS/Inventory terminal login).
 export function useSetMemberPin(tenantId: string | undefined) {
   return useMutation({

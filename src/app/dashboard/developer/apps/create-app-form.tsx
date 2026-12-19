@@ -9,11 +9,26 @@ import { useTenants } from '@/hooks/use-dashboard-api';
 import { Cpu, Loader2, X } from 'lucide-react';
 import { INTERNAL_SERVICE_KEY_SCOPE } from './apps-columns';
 
-const SCOPE_PRESETS = ['s2s:*', INTERNAL_SERVICE_KEY_SCOPE, 'etims:read', 'etims:write', 'treasury:read'];
+const SCOPE_PRESETS = ['s2s:*', INTERNAL_SERVICE_KEY_SCOPE, 'etims:read', 'etims:write', 'treasury:payments', 'treasury:ledger', 'treasury:*'];
 
 // Scopes a tenant app can hold (auth-api allowedTenantScopePrefixes), one service per app.
 const TENANT_SCOPE_PRESETS = [
-  'etims:read', 'etims:write', 'notifications:read', 'notifications:write', 'sso:read', 'subscriptions:read',
+  'etims:read', 'etims:write', 'treasury:payments', 'treasury:ledger', 'treasury:*',
+  'notifications:read', 'notifications:write', 'sso:read', 'subscriptions:read',
+];
+
+// Access choices for a service whose API checks its own scopes instead of read and write: the
+// tenant treasury API (/api/v1/external/treasury) checks treasury:payments and treasury:ledger.
+const SERVICE_ACCESS: Record<string, { value: string; label: string; scopes: string[] }[]> = {
+  treasury: [
+    { value: 'payments', label: 'Payments', scopes: ['treasury:payments'] },
+    { value: 'ledger', label: 'Books', scopes: ['treasury:ledger'] },
+    { value: 'all', label: 'Payments and books', scopes: ['treasury:*'] },
+  ],
+};
+const READ_WRITE_ACCESS = [
+  { value: 'read', label: 'Read' },
+  { value: 'write', label: 'Write' },
 ];
 
 function isPlatformOnlyScope(s: string) {
@@ -23,7 +38,8 @@ function isPlatformOnlyScope(s: string) {
 // Services a tenant app can be scoped to, one per app (auth-api validateTenantAppScopes).
 // "Treasury API" submits etims:* because the external eTIMS routes check those scopes.
 const TENANT_SERVICES = [
-  { value: 'etims', label: 'Treasury API', hint: 'Invoicing, payments, KRA eTIMS' },
+  { value: 'etims', label: 'KRA eTIMS API', hint: 'Invoicing and KRA eTIMS' },
+  { value: 'treasury', label: 'Treasury API', hint: 'Payments, refunds, webhooks and books' },
   { value: 'notifications', label: 'Notifications API', hint: 'Email, SMS, push, WhatsApp' },
   { value: 'sso', label: 'SSO / Auth API', hint: 'Identity, tenant, user lookups' },
   { value: 'subscriptions', label: 'Subscriptions API', hint: 'Plans, pricing, entitlements' },
@@ -41,7 +57,8 @@ export interface CreateAppPayload {
 
 // The same services in the words a developer-only account sees on its request form and docs.
 const DEVELOPER_SERVICE_LABELS: Record<string, { label: string; hint: string }> = {
-  etims: { label: 'KRA eTIMS and payments', hint: 'Send invoices to KRA, take M-Pesa and card payments' },
+  etims: { label: 'KRA eTIMS', hint: 'Send invoices to KRA' },
+  treasury: { label: 'Payments and books', hint: 'Take M-Pesa and card payments, refund them, read your books' },
   notifications: { label: 'Notifications', hint: 'SMS, WhatsApp, email and push messages' },
   sso: { label: 'Sign in with Codevertex', hint: 'People sign in to your app with their Codevertex account' },
   subscriptions: { label: 'Plans and pricing', hint: 'Read Codevertex plans and what each one includes' },
@@ -68,12 +85,22 @@ export function CreateAppForm({ isPlatformOwner, developerOnly = false, creating
 function TenantCreateForm({ developerOnly = false, creating, onCreate, onCancel }: Omit<CreateAppFormProps, 'isPlatformOwner'>) {
   const [name, setName] = useState('');
   const [service, setService] = useState<string>(TENANT_SERVICES[0].value);
-  const [readWrite, setReadWrite] = useState<'read' | 'write'>('read');
+  const [access, setAccess] = useState<string>('read');
+  const accessChoices = SERVICE_ACCESS[service] ?? READ_WRITE_ACCESS;
+  const chosen = accessChoices.find((a) => a.value === access) ?? accessChoices[0];
+
+  const changeService = (next: string) => {
+    setService(next);
+    setAccess((SERVICE_ACCESS[next] ?? READ_WRITE_ACCESS)[0].value);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Every route needs read; write adds mutations on top, so a write app carries both.
-    const scopes = readWrite === 'write' ? [`${service}:read`, `${service}:write`] : [`${service}:read`];
+    const own = SERVICE_ACCESS[service]?.find((a) => a.value === chosen.value);
+    // Every read/write route needs read; write adds mutations on top, so a write app carries both.
+    const scopes = own
+      ? own.scopes
+      : chosen.value === 'write' ? [`${service}:read`, `${service}:write`] : [`${service}:read`];
     await onCreate({ name, app_type: 'tenant', scopes });
   };
 
@@ -104,7 +131,7 @@ function TenantCreateForm({ developerOnly = false, creating, onCreate, onCancel 
           </div>
           <div className="space-y-2">
             <Label htmlFor="tenant-app-service" className="text-sm font-bold text-slate-700 dark:text-slate-300">{developerOnly ? 'API' : 'Service'}</Label>
-            <select id="tenant-app-service" value={service} onChange={(e) => setService(e.target.value)} className="w-full h-14 px-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium">
+            <select id="tenant-app-service" value={service} onChange={(e) => changeService(e.target.value)} className="w-full h-14 px-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium">
               {TENANT_SERVICES.map((s) => {
                 const shown = developerOnly ? DEVELOPER_SERVICE_LABELS[s.value] ?? s : s;
                 return <option key={s.value} value={s.value}>{shown.label}: {shown.hint}</option>;
@@ -114,9 +141,9 @@ function TenantCreateForm({ developerOnly = false, creating, onCreate, onCancel 
           <div className="space-y-2 md:col-span-2">
             <Label className="text-sm font-bold text-slate-700 dark:text-slate-300">Access</Label>
             <div className="flex gap-2">
-              {(['read', 'write'] as const).map((rw) => (
-                <button key={rw} type="button" onClick={() => setReadWrite(rw)} className={`px-4 py-2.5 rounded-full text-xs font-mono font-bold border transition-colors capitalize ${readWrite === rw ? 'bg-primary text-white border-primary' : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'}`}>
-                  {rw}
+              {accessChoices.map((a) => (
+                <button key={a.value} type="button" onClick={() => setAccess(a.value)} className={`px-4 py-2.5 rounded-full text-xs font-mono font-bold border transition-colors ${chosen.value === a.value ? 'bg-primary text-white border-primary' : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'}`}>
+                  {a.label}
                 </button>
               ))}
             </div>
