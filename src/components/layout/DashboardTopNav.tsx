@@ -11,7 +11,10 @@ import { useEntitledServiceTags } from '@/hooks/use-dashboard-api';
 import { useLogout } from '@/hooks/useLogout';
 import { useAuthStore } from '@/store/auth-store';
 import { useVisibleServices, type ServiceKey, AppSwitcherGrid, AppSwitcherTrigger } from '@bengo-hub/shared-ui-lib/app-switcher';
-import { AccountPanel } from '@bengo-hub/shared-ui-lib/account-panel';
+import { AccountPanel, ANY_SERVICE } from '@bengo-hub/shared-ui-lib/account-panel';
+import api from '@/lib/api-client';
+import { useToast } from '@/hooks/use-toast';
+import axios from 'axios';
 import {
   Bell,
   Home,
@@ -59,6 +62,28 @@ export function DashboardTopNav({ onMenuClick, menuControls }: { onMenuClick?: (
   // Developer accounts have no organisation to join and no business apps to switch to.
   const developerOnly = !!user && !isPlatformOwner && isDeveloperOnly(user.roles, user.tenants);
   const [accountPanelOpen, setAccountPanelOpen] = useState(false);
+  const setActiveTenant = useAuthStore((state) => state.setActiveTenant);
+  const { toast } = useToast();
+
+  // Moves this dashboard's session to another organisation (auth-api checks membership and that
+  // organisation's MFA rule), then reloads so every page reads the new session tenant. When the
+  // organisation asks for an authenticator code this session never gave, the person signs in again
+  // for it, where the code is asked.
+  const switchOrganisation = async (slug: string) => {
+    try {
+      await api.post('/api/v1/auth/me/session/tenant', { slug }, { headers: { 'X-Requested-With': 'codevertex' } });
+      const target = user?.tenants?.find((t) => t.slug === slug);
+      if (target) setActiveTenant(target);
+      window.location.assign('/dashboard');
+    } catch (err) {
+      const code = axios.isAxiosError(err) ? (err.response?.data as { code?: string } | undefined)?.code : undefined;
+      if (code === 'mfa_required') {
+        window.location.assign(`/login?tenant=${encodeURIComponent(slug)}&return_to=${encodeURIComponent('/dashboard')}`);
+        return;
+      }
+      toast({ title: 'Could not switch organisation', description: 'Try again, or sign in again choosing that organisation.', variant: 'destructive' });
+    }
+  };
 
   const displayTitle = brand.isPlatform ? 'Codevertex Accounts' : `${brand.name} Accounts`;
   const orgSlug = user?.tenant?.slug ?? user?.tenants?.[0]?.slug ?? '';
@@ -155,6 +180,14 @@ export function DashboardTopNav({ onMenuClick, menuControls }: { onMenuClick?: (
       onClose={() => setAccountPanelOpen(false)}
       user={{ name: user?.name || user?.email?.split('@')[0] || 'Account', email: user?.email || '' }}
       onSignOut={() => logout()}
+      orgSwitcher={{
+        authApiBase: api.defaults.baseURL ?? 'https://sso.codevertexafrica.com',
+        withCredentials: true,
+        service: ANY_SERVICE,
+        currentSlug: user?.tenant?.slug ?? '',
+        userKey: user?.id,
+        onSwitch: (slug) => void switchOrganisation(slug),
+      }}
     >
       <div className="flex flex-col gap-3">
         <div className="w-fit rounded-lg bg-primary/5 border border-primary/10 px-2 py-1">
