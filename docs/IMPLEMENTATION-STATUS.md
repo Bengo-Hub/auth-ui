@@ -565,6 +565,9 @@ image: ghcr.io/bengo-hub/auth-ui:v1.2.3
 - Permission policies
 - Admin dashboard
 - Public pricing page (Nov 2026): live plans grouped by product, checkout links with exact plan codes (sprint 7)
+- Business merge wizard (Dec 2026, platform owners): Organizations, a business's menu, "Merge into another business". Pick the parent, read the dry run (outlets and code changes, people who join or gain the outlet, role flags, re-pointed apps and domains, plan room, tax PIN match, blockers), tick the services whose history moves (every service the business uses starts ticked), type the business's slug to confirm, then follow each service's step and retry a failed one. Code: `src/components/tenants/merge-tenant-dialog.tsx`, `src/lib/tenant-merge.ts`. API and rules: auth-api `docs/superpowers/specs/2026-12-19-tenant-merge-design.md`.
+- Outlet brand editor (Dec 2026): the branch form's "Own brand" section writes the outlet's `metadata.brand` (name, logo, website, email, phone, colours, sender `inherit` or `own`). Blank fields use the business brand; an emptied brand is cleared with `brand: null`. Rules match auth-api `outletbrand.Validate` (`src/lib/outlet-brand.ts`).
+- Service display names live in one place, `src/lib/service-labels.ts`, for the team, role and merge screens.
 
 ### In Progress 🔄
 - SEO optimization (meta tags, structured data)

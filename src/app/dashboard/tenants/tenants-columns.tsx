@@ -14,6 +14,7 @@ import {
   ArrowRight,
   Building2,
   Edit,
+  GitMerge,
   Globe,
   Link as LinkIcon,
   Loader2,
@@ -42,6 +43,7 @@ const STATUS_CLS: Record<string, string> = {
   active: 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400',
   suspended: 'bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-400',
   inactive: 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400',
+  merged: 'bg-sky-100 dark:bg-sky-500/20 text-sky-700 dark:text-sky-400',
 };
 
 function formatDate(d: string) {
@@ -57,6 +59,8 @@ export interface TenantColumnCallbacks {
   onDomains: (tenant: Tenant) => void;
   /** Opens the tenant's MFA policy (platform owners only). */
   onMfaPolicy: (tenant: Tenant) => void;
+  /** Opens the merge of this business into another, or the merge already under way. Platform owners only. */
+  onMerge?: (tenant: Tenant) => void;
   /** useProvisionTenantOAuthRedirects() is a single shared mutation (not per-row),
    * so — matching the pre-conversion behavior exactly — every row's menu item
    * disables/spins together while any provision-redirects call is in flight. */
@@ -179,6 +183,11 @@ export function buildTenantColumns(cb: TenantColumnCallbacks): DataTableColumn<T
               <DropdownMenuItem onClick={() => cb.onMfaPolicy(t)} className="rounded-xl p-3 cursor-pointer">
                 <ShieldCheck className="h-4 w-4 mr-2" /> Sign-in Security
               </DropdownMenuItem>
+              {cb.onMerge && (
+                <DropdownMenuItem onClick={() => cb.onMerge?.(t)} className="rounded-xl p-3 cursor-pointer">
+                  <GitMerge className="h-4 w-4 mr-2" /> {t.status === 'merged' ? 'Merge Progress' : 'Merge into another business'}
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onClick={() => cb.onDelete(t)} className="rounded-xl p-3 cursor-pointer text-rose-600 focus:text-rose-600 focus:bg-rose-50 dark:focus:bg-rose-900/20">
                 <Trash2 className="h-4 w-4 mr-2" /> Delete Organization
               </DropdownMenuItem>

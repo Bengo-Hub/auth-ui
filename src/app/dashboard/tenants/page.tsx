@@ -42,6 +42,8 @@ import { MfaPolicyEditor } from '@/components/settings/MfaPolicyEditor';
 import { MFA_COPY } from '@/lib/mfa-enrollment';
 import { useDebouncedSearch } from '@bengo-hub/shared-ui-lib/search';
 import { getActiveTimeZone } from '@/lib/user-timezone';
+import { useAuth } from '@/hooks/useAuth';
+import { MergeTenantDialog } from '@/components/tenants/merge-tenant-dialog';
 
 function slugify(text: string): string {
   return text
@@ -422,6 +424,8 @@ export default function TenantsPage() {
   const [domainsTenant, setDomainsTenant] = useState<Tenant | null>(null);
   const [mfaPolicyTenant, setMfaPolicyTenant] = useState<Tenant | null>(null);
   const [deletingTenant, setDeletingTenant] = useState<Tenant | null>(null);
+  const [mergingTenant, setMergingTenant] = useState<Tenant | null>(null);
+  const { isPlatformOwner } = useAuth();
 
   const handleSwitch = (tenant: Tenant) => {
     setActiveTenant({ id: tenant.id, name: tenant.name, slug: tenant.slug });
@@ -464,10 +468,11 @@ export default function TenantsPage() {
         onProvisionRedirects: handleProvisionRedirects,
         onDomains: setDomainsTenant,
         onMfaPolicy: setMfaPolicyTenant,
+        onMerge: isPlatformOwner ? setMergingTenant : undefined,
         provisionPending: provisionRedirects.isPending,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [provisionRedirects.isPending],
+    [provisionRedirects.isPending, isPlatformOwner],
   );
 
   return (
@@ -534,6 +539,10 @@ export default function TenantsPage() {
             <MfaPolicyEditor tenantId={mfaPolicyTenant.id} onSaved={() => setMfaPolicyTenant(null)} />
           </DialogContent>
         </Dialog>
+      )}
+
+      {mergingTenant && (
+        <MergeTenantDialog tenant={mergingTenant} open={!!mergingTenant} onOpenChange={(open) => !open && setMergingTenant(null)} />
       )}
 
       {editingTenant && (

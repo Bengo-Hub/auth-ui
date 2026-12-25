@@ -5,7 +5,7 @@ import type { TenantMember } from '@/hooks/use-dashboard-api';
 import { Button } from '@/components/ui/button';
 import { AppWindow, Ban, CheckCircle2, KeyRound, Lock, MapPin, Trash2, UserCog } from 'lucide-react';
 import type { TenantOutlet } from './shared';
-import { serviceLabel } from './team-dialogs';
+import { serviceLabel } from '@/lib/service-labels';
 
 export interface TeamColumnCallbacks {
   outlets: TenantOutlet[];

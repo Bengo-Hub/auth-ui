@@ -9,7 +9,7 @@ import { DataTable, type DataTableColumn } from '@bengo-hub/shared-ui-lib/data-t
 import { useDebouncedValue } from '@bengo-hub/shared-ui-lib/search';
 import { Search, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { serviceLabel } from './team-dialogs';
+import { serviceLabel } from '@/lib/service-labels';
 
 // Customers: memberships whose roles are all customer roles (auth-api CUSTOMER_ROLES), such as a
 // storefront's customers, a school's students and parents, or a firm's portal clients. They join

@@ -9,6 +9,8 @@ import apiClient from '@/lib/api-client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, Loader2, LocateFixed, MapPin, Pencil, Plus, Store, X } from 'lucide-react';
 import { useState } from 'react';
+import { ImageUploadField } from '@/components/ui/image-upload-field';
+import { brandFormFrom, brandFromForm, brandProblem, emptyBrandForm, hasOwnBrand, type OutletBrandForm } from '@/lib/outlet-brand';
 import { outletsPath, type TenantOutlet } from './shared';
 
 /** Reads the branch's own contact phone/email out of its free-form metadata (the
@@ -66,6 +68,7 @@ export function BranchesTab({ tenantSlug }: { tenantSlug: string }) {
   // null = closed, {} (no id) = creating, {id…} = editing an existing outlet.
   const [editing, setEditing] = useState<TenantOutlet | null>(null);
   const [form, setForm] = useState<BranchForm>(emptyBranchForm);
+  const [brand, setBrand] = useState<OutletBrandForm>(emptyBrandForm);
   const [saving, setSaving] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
 
@@ -74,6 +77,7 @@ export function BranchesTab({ tenantSlug }: { tenantSlug: string }) {
   const openCreate = () => {
     setEditing(null);
     setForm(emptyBranchForm);
+    setBrand(emptyBrandForm);
     setFormOpen(true);
   };
 
@@ -93,6 +97,7 @@ export function BranchesTab({ tenantSlug }: { tenantSlug: string }) {
       latitude: typeof o.metadata?.latitude === 'number' ? String(o.metadata.latitude) : '',
       longitude: typeof o.metadata?.longitude === 'number' ? String(o.metadata.longitude) : '',
     });
+    setBrand(brandFormFrom(o.metadata));
     setFormOpen(true);
   };
 
@@ -125,6 +130,12 @@ export function BranchesTab({ tenantSlug }: { tenantSlug: string }) {
       toast({ title: 'Enter both latitude and longitude, or leave both empty', variant: 'destructive' });
       return;
     }
+    const brandIssue = brandProblem(brand);
+    if (brandIssue) {
+      toast({ title: brandIssue, variant: 'destructive' });
+      return;
+    }
+    const ownBrand = brandFromForm(brand);
     setSaving(true);
     try {
       // Merge into whatever metadata this branch already has (never authored via this form,
@@ -134,6 +145,8 @@ export function BranchesTab({ tenantSlug }: { tenantSlug: string }) {
         contact_phones: form.contact_phone.trim() ? [{ label: 'Branch', value: form.contact_phone.trim() }] : [],
         contact_email: form.contact_email.trim() || undefined,
         etims_branch_id: form.etims_branch_id.trim() || undefined,
+        // The outlet's own brand; null clears one left empty (auth-api keeps a brand the request omits).
+        brand: ownBrand ?? (editing ? null : undefined),
       };
       if (editing) {
         // Backend UpdateOutlet ignores code (immutable) — send the editable fields only.
@@ -162,15 +175,18 @@ export function BranchesTab({ tenantSlug }: { tenantSlug: string }) {
       await invalidate();
       closeForm();
     } catch (err) {
-      const response = (err as { response?: { status?: number; data?: { message?: string } } }).response;
+      const response = (err as { response?: { status?: number; data?: { message?: string } | string } }).response;
       const status = response?.status;
+      const body = response?.data;
       let msg = 'Failed to save branch';
       if (status === 409) msg = 'A branch with that code already exists';
+      // A refused brand comes back as plain text naming the field.
+      else if (status === 400 && typeof body === 'string' && body.trim()) msg = body.trim();
       else if (status === 403) msg = 'You do not have permission to manage branches';
       else if (status === 422) msg = 'Invalid use case for this branch';
       // Structural plan limit (max_outlets) — server message already names the limit; falls back
       // to a generic upgrade prompt if the body shape ever changes.
-      else if (status === 402) msg = response?.data?.message ?? "You've reached your plan's outlet limit. Upgrade your plan to add more outlets.";
+      else if (status === 402) msg = (typeof body === 'object' ? body?.message : undefined) ?? "You've reached your plan's outlet limit. Upgrade your plan to add more outlets.";
       toast({ title: msg, variant: 'destructive' });
     } finally {
       setSaving(false);
@@ -236,6 +252,9 @@ export function BranchesTab({ tenantSlug }: { tenantSlug: string }) {
                     <h3 className="font-bold text-slate-900 dark:text-white truncate">{o.name}</h3>
                     {o.is_hq && (
                       <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary/10 text-primary">HQ</span>
+                    )}
+                    {hasOwnBrand(o.metadata) && (
+                      <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-400">Own brand</span>
                     )}
                     {o.status && o.status !== 'active' && (
                       <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">{o.status}</span>
@@ -367,6 +386,7 @@ export function BranchesTab({ tenantSlug }: { tenantSlug: string }) {
                   authoritative and keeps this label in sync automatically.
                 </p>
               </div>
+              <BrandFields brand={brand} onChange={setBrand} onError={(message) => toast({ title: message, variant: 'destructive' })} />
               {editing && (
                 <div className="space-y-1">
                   <Label className="text-xs font-bold uppercase tracking-widest text-slate-400">Status</Label>
@@ -396,6 +416,83 @@ export function BranchesTab({ tenantSlug }: { tenantSlug: string }) {
         </div>
       )}
     </div>
+  );
+}
+
+const fieldCls = 'h-12 rounded-2xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800';
+const labelCls = 'text-xs font-bold uppercase tracking-widest text-slate-400';
+
+/** The outlet's own brand. Blank fields use the business's, so an ordinary branch leaves this closed. */
+function BrandFields({ brand, onChange, onError }: { brand: OutletBrandForm; onChange: (b: OutletBrandForm) => void; onError: (message: string) => void }) {
+  const set = (patch: Partial<OutletBrandForm>) => onChange({ ...brand, ...patch });
+  const setColor = (k: 'primary' | 'secondary' | 'accent', v: string) => {
+    const next = { ...brand };
+    next[k] = v;
+    onChange(next);
+  };
+  const own = brandFromForm(brand) !== null;
+  return (
+    <details open={own} className="rounded-2xl border border-slate-100 dark:border-slate-800 p-4">
+      <summary className="text-sm font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+        Own brand {own ? '(set)' : '(uses the business brand)'}
+      </summary>
+      <div className="space-y-4 mt-4">
+        <p className="text-[11px] text-slate-400">
+          For a business run as this outlet, such as one merged in. Customers see this name, logo and colours on its
+          messages and receipts. Anything left blank uses the business brand.
+        </p>
+        <div className="space-y-1">
+          <Label className={labelCls}>Brand name</Label>
+          <Input value={brand.name} maxLength={120} onChange={(e) => set({ name: e.target.value })} placeholder="The Nook" className={fieldCls} />
+        </div>
+        <ImageUploadField label="Logo" value={brand.logo_url} onChange={(url) => set({ logo_url: url })} onError={onError} />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-1">
+            <Label className={labelCls}>Website</Label>
+            <Input type="url" value={brand.website} onChange={(e) => set({ website: e.target.value })} placeholder="https://example.com" className={fieldCls} />
+          </div>
+          <div className="space-y-1">
+            <Label className={labelCls}>Brand email</Label>
+            <Input type="email" value={brand.contact_email} onChange={(e) => set({ contact_email: e.target.value })} placeholder="hello@example.com" className={fieldCls} />
+          </div>
+        </div>
+        <div className="space-y-1">
+          <Label className={labelCls}>Brand phone</Label>
+          <PhoneInputField value={brand.contact_phone} onChange={(v) => set({ contact_phone: v })} />
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          {(['primary', 'secondary', 'accent'] as const).map((k) => (
+            <div key={k} className="space-y-1">
+              <Label className={labelCls}>{k}</Label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  aria-label={`${k} colour`}
+                  value={/^#[0-9a-fA-F]{6}$/.test(brand[k]) ? brand[k] : '#000000'}
+                  onChange={(e) => setColor(k, e.target.value)}
+                  className="h-10 w-10 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0"
+                />
+                <Input value={brand[k]} onChange={(e) => setColor(k, e.target.value)} placeholder="#0f766e" className="h-10 rounded-xl font-mono text-xs" />
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="space-y-1">
+          <Label className={labelCls}>Sends messages as</Label>
+          <select
+            value={brand.sender}
+            onChange={(e) => set({ sender: e.target.value === 'own' ? 'own' : 'inherit' })}
+            className="w-full h-12 px-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium"
+          >
+            <option value="inherit">The business (its email address and WhatsApp number)</option>
+            <option value="own">Itself only (its own sender, never the business&apos;s)</option>
+          </select>
+          {brand.sender === 'own' && (
+            <p className="text-[11px] text-slate-400">Until this outlet has its own email or WhatsApp sender set up, those messages are not sent.</p>
+          )}
+        </div>
+      </div>
+    </details>
   );
 }
 

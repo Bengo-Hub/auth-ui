@@ -15,6 +15,7 @@ import { useToast } from '@/hooks/use-toast';
 import { AppWindow, Copy, KeyRound, Loader2, Lock, Mail, MapPin, UserCog } from 'lucide-react';
 import type { TenantOutlet } from './shared';
 import { GroupedRolePicker } from './role-groups';
+import { serviceLabel, STAFF_SERVICE_TAGS } from '@/lib/service-labels';
 
 // Modal dialogs used by TeamTab's member list: outlet assignment, service-PIN
 // assignment, and the one-time temp-password reveal shown after inviting a
@@ -422,13 +423,6 @@ export function MemberRolesDialog({
   );
 }
 
-// Display names for service tags (auth-api access rules, subscription service tags).
-const SERVICE_LABELS: Record<string, string> = {
-  pos: 'POS', inventory: 'Inventory', treasury: 'Books', ordering: 'Online ordering', logistics: 'Logistics',
-  hospital: 'Hospital', library: 'Library', maskani: 'Maskani', projects: 'Projects', erp: 'ERP',
-};
-export const serviceLabel = (tag: string) =>
-  tag === '*' ? 'Every service' : SERVICE_LABELS[tag] ?? tag.charAt(0).toUpperCase() + tag.slice(1);
 
 interface RoleRequiredDetails {
   services?: string[];
@@ -470,7 +464,7 @@ export function ServiceAccessDialog({
   const wantSwitcher = switcherAccess ?? granted;
 
   const choices = useMemo(() => {
-    const tags = new Set<string>(entitledTags ?? Object.keys(SERVICE_LABELS));
+    const tags = new Set<string>(entitledTags ?? STAFF_SERVICE_TAGS);
     picked.forEach((t) => tags.add(t));
     return Array.from(tags).sort();
   }, [entitledTags, picked]);

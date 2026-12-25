@@ -4,15 +4,11 @@ import { useId, useMemo, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import type { AssignableRole } from '@/hooks/use-dashboard-api';
+import { serviceLabel } from '@/lib/service-labels';
 
 // Role pickers grouped by the service a role belongs to (its catalogue scope), with a shared group
 // for cross-service job roles, a select-all per group and one search box across every role.
 
-const SCOPE_LABELS: Record<string, string> = {
-  pos: 'POS', inventory: 'Inventory', treasury: 'Books', ordering: 'Online ordering', logistics: 'Logistics',
-  hospital: 'Hospital', library: 'Library', maskani: 'Maskani', projects: 'Projects', erp: 'ERP',
-  hadia: 'Hadia', digitika: 'Digitika', marketflow: 'MarketFlow', isp: 'ISP billing', truload: 'TruLoad',
-};
 
 /** The group a scope belongs to: its service, or the shared group for platform and empty scopes. */
 export const SHARED_GROUP = 'shared';
@@ -26,7 +22,7 @@ export function scopeGroup(scope: string | undefined): string {
 export function groupLabel(group: string): string {
   if (group === SHARED_GROUP) return 'Shared / common';
   if (group === OTHER_GROUP) return 'Other roles they hold';
-  return SCOPE_LABELS[group] ?? group.charAt(0).toUpperCase() + group.slice(1);
+  return serviceLabel(group);
 }
 
 export interface RoleOption {

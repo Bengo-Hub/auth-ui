@@ -23,6 +23,8 @@
 | User | `/auth/me`, `/users/me`, `/users/me/permissions` | Profile, permissions |
 | OIDC | `/authorize`, `/token`, `/userinfo`, `/.well-known/*` | SSO flows |
 | Admin | `/admin/tenants`, `/admin/clients`, `/admin/api-keys`, `/admin/keys/rotate` | Tenant/client/key management |
+| Admin (merge) | `GET /admin/tenants/{id}/merge/preview?into=&services=`, `POST /admin/tenants/{id}/merge`, `GET /admin/tenants/{id}/merge`, `POST /admin/tenants/{id}/merge/{merge_id}/retry?service=` | Merge wizard: dry run, start (typed slug), progress, retry a failed step. Platform owners only |
+| Outlets | `PUT /{slug}/outlets/{outlet_id}` with `metadata.brand` | Outlet brand editor (`brand: null` clears it) |
 | Platform | `/platform/roles` (gateways → treasury-ui; notifications → notifications-ui) | Platform admin operations |
 | Social | `/auth/oauth/{provider}/start`, `/auth/oauth/{provider}/callback` | Google, GitHub, Microsoft, TikTok login |
 
